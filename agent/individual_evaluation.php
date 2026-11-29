@@ -41,9 +41,16 @@ if (mentora_is_post()) {
     $strengths = mb_substr(trim((string) ($_POST['strengths'] ?? '')), 0, 4000);
     $improvements = mb_substr(trim((string) ($_POST['improvements'] ?? '')), 0, 4000);
     $nextSteps = mb_substr(trim((string) ($_POST['next_steps'] ?? '')), 0, 255);
-    if ($publish && (count($ratings) < count($criteria) || $strengths === '' || $improvements === '' || $nextSteps === '')) {
+    // Publishing, or saving one that's already published (it stays published), needs a complete evaluation.
+    $wasPublished = $evaluation['status'] === 'published';
+    if (($publish || $wasPublished) && (count($ratings) < count($criteria) || $strengths === '' || $improvements === '' || $nextSteps === '')) {
         $_SESSION['evaluation_draft'] = compact('ratings', 'strengths', 'improvements', 'nextSteps') + ['id' => $id];
-        mentora_flash('To publish, rate every criterion and fill in strengths, improvements and next steps.', 'error');
+        mentora_flash(
+            $wasPublished
+                ? 'A published evaluation must keep a rating for every criterion and its strengths, improvements and next steps.'
+                : 'To publish, rate every criterion and fill in strengths, improvements and next steps.',
+            'error'
+        );
         mentora_redirect('agent/individual_evaluation.php?id=' . $id);
     }
     $score = $ratings ? round(array_sum($ratings) / count($ratings), 1) : null;

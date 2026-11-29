@@ -44,10 +44,16 @@ if (mentora_is_post()) {
     $website = mentora_clean_url((string) ($_POST['website'] ?? ''), $error);
     $folder = mentora_clean_url((string) ($_POST['shared_folder_url'] ?? ''), $error);
     $staff = mentora_staff_people($pdo);
+    $phone = trim((string) ($_POST['contact_phone'] ?? ''));
+    $phoneDigits = strlen((string) preg_replace('/\D/', '', $phone));
     if ($name === '') {
         $error = 'Please enter the client’s name.';
-    } elseif ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    } elseif ($email !== '' && (mb_strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
         $error = 'Please enter a valid contact email.';
+    } elseif ($phone !== '' && (mb_strlen($phone) > 40 || !preg_match('/^\+?[0-9\s().-]+$/', $phone) || $phoneDigits < 7 || $phoneDigits > 15)) {
+        $error = 'Please enter a valid contact phone (7 to 15 digits), e.g. +63 2 8123 4567.';
+    } elseif ($departmentId !== null && !in_array($departmentId, array_map('intval', array_column(mentora_departments($pdo), 'id')), true)) {
+        $error = 'Please choose a department from the list.';
     } elseif ($ownerId !== null && !isset($staff[$ownerId])) {
         $error = 'Choose the owner from HR or the agents.';
     } elseif ($departmentId !== null) {
@@ -66,7 +72,7 @@ if (mentora_is_post()) {
         $name, $departmentId,
         mb_substr(trim((string) ($_POST['contact_name'] ?? '')), 0, 120) ?: null,
         $email !== '' ? mb_substr($email, 0, 190) : null,
-        mb_substr(trim((string) ($_POST['contact_phone'] ?? '')), 0, 40) ?: null,
+        $phone !== '' ? $phone : null,
         $website,
         mb_substr(trim((string) ($_POST['service_scope'] ?? '')), 0, 5000) ?: null,
         $folder, $ownerId, $status,

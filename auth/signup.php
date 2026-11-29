@@ -90,6 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $account[$key] = preg_replace('/\s+/u', ' ', trim(mentora_post_string($key)));
     }
     $account['email'] = strtolower($account['email']);
+    $suffix = mentora_post_string('name_suffix'); // optional: Jr., Sr., II...
 
     if (!mentora_csrf_valid($_POST['csrf_token'] ?? null)) {
         $errors[] = 'Your session expired. Please submit the form again.';
@@ -99,7 +100,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $fieldErrors['pathway'] = 'Please choose Employee VA or Intern.';
     }
     $fieldErrors['first_name'] = mentora_name_error($account['first_name'], 'first name');
-    $fieldErrors['last_name'] = mentora_name_error($account['last_name'], 'last name');
+    $fieldErrors['last_name'] = mentora_last_name_error($account['last_name'], $suffix);
+    [$account['last_name'], $account['suffix']] = mentora_split_name_suffix(mentora_last_name_with_suffix($account['last_name'], $suffix));
+    $savedLastName = mentora_last_name_with_suffix($account['last_name'], $account['suffix']);
     $fieldErrors['email'] = mentora_email_error($account['email']);
     if (!isset($_POST['agree'])) {
         $fieldErrors['agree'] = 'Please accept the Data Privacy Notice to send your application.';
@@ -111,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$errors) {
         try {
-            $result = mentora_create_pending_applicant($pdo, $account['first_name'], $account['last_name'], $account['email'], $account['pathway']);
+            $result = mentora_create_pending_applicant($pdo, $account['first_name'], $savedLastName, $account['email'], $account['pathway']);
         } catch (PDOException $exception) {
             error_log('Mentora application failed: ' . $exception->getMessage());
             $result = ['ok' => false, 'error' => 'We could not send your application right now. Please try again.'];
@@ -130,11 +133,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             // Applicants get a "confirm your email" code first; HR is told once they type it in.
             // Staff adding someone vouch for the address, so it goes straight to the approval queue.
-            $outcome = mentora_process_new_application($pdo, $result['id'], $account['first_name'], $account['last_name'], $account['email'], $account['pathway'], $isStaff);
+            $outcome = mentora_process_new_application($pdo, $result['id'], $account['first_name'], $savedLastName, $account['email'], $account['pathway'], $isStaff);
             if ($isStaff) {
                 // Staff adding someone: it joins the approval queue; clear the form for the next one.
-                $created = $account;
-                $account = ['first_name' => '', 'last_name' => '', 'email' => '', 'pathway' => $created['pathway']];
+                $created = ['last_name' => $savedLastName] + $account;
+                $account = ['first_name' => '', 'last_name' => '', 'suffix' => '', 'email' => '', 'pathway' => $created['pathway']];
             } else {
                 $_SESSION['applied'] = [
                     'user_id' => $result['id'], 'name' => $account['first_name'], 'email' => $account['email'],
@@ -278,6 +281,11 @@ require __DIR__ . '/../includes/header.php';
                             <input id="last_name" name="last_name" required minlength="2" maxlength="80" autocomplete="family-name" placeholder="Last Name"
                                    data-check="name" data-label="last name" aria-describedby="last_name-error"<?= $invalid('last_name') ?> value="<?= $h($account['last_name']) ?>">
                             <?= $fieldError('last_name') ?>
+                        </div>
+                        <div class="field">
+                            <label for="name_suffix">Suffix <small>(optional)</small></label>
+                            <?= mentora_name_suffix_select((string) ($account['suffix'] ?? '')) ?>
+                            <small>Jr., Sr., II, III… if it’s part of your name.</small>
                         </div>
                         <div class="field full">
                             <label for="email">Email address *</label>

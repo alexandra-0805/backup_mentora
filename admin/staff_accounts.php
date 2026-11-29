@@ -38,6 +38,9 @@ if (mentora_is_post()) {
     if ($action === 'create') {
         $first = trim(mentora_post_string('first_name'));
         $last = trim(mentora_post_string('last_name'));
+        $suffix = mentora_post_string('name_suffix'); // optional: Jr., Sr., II...
+        $lastNameError = mentora_last_name_error($last, $suffix);
+        [$last, $suffix] = mentora_split_name_suffix(mentora_last_name_with_suffix($last, $suffix));
         $email = mb_strtolower(trim(mentora_post_string('email')));
         $role = mentora_post_string('role');
         $departmentId = (int) mentora_post_string('department_id') ?: null;
@@ -46,7 +49,7 @@ if (mentora_is_post()) {
 
         $error = ($first === '' || $last === '' ? 'First and last name are required.' : null)
             ?? mentora_name_error($first, 'first name')
-            ?? mentora_name_error($last, 'last name')
+            ?? $lastNameError
             ?? mentora_email_error($email)
             ?? match (true) {
                 !isset($staffRoleLabels[$role]) => 'Please choose Agent or HR administrator.',
@@ -56,7 +59,7 @@ if (mentora_is_post()) {
             };
         if ($error !== null) {
             // Keep what was typed so it doesn't have to be entered again.
-            $_SESSION['staff_form'] = ['first_name' => $first, 'last_name' => $last, 'email' => $email, 'role' => $role, 'department_id' => $departmentId];
+            $_SESSION['staff_form'] = ['first_name' => $first, 'last_name' => $last, 'suffix' => $suffix, 'email' => $email, 'role' => $role, 'department_id' => $departmentId];
             mentora_flash($error, 'error');
             mentora_redirect('admin/staff_accounts.php');
         }
@@ -64,7 +67,7 @@ if (mentora_is_post()) {
         // Nobody knows this password: the new staff member sets their own from the link.
         $pdo->prepare("INSERT INTO users (first_name, last_name, email, pathway, password_hash, role, status, department_id)
             VALUES (?, ?, ?, 'employee_va', ?, ?, 'approved', ?)")
-            ->execute([$first, $last, $email, password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), $role, $departmentId]);
+            ->execute([$first, mentora_last_name_with_suffix($last, $suffix), $email, password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), $role, $departmentId]);
         $sendInvite(mentora_person($pdo, (int) $pdo->lastInsertId()), false);
     } elseif ($action === 'resend') {
         $person = mentora_person($pdo, (int) mentora_post_string('user_id'));
@@ -87,7 +90,7 @@ $me = $_SESSION['user'];
 $invite = $_SESSION['staff_invite'] ?? null;
 $form = $_SESSION['staff_form'] ?? [];
 unset($_SESSION['staff_invite'], $_SESSION['staff_form']);
-$form += ['first_name' => '', 'last_name' => '', 'email' => '', 'role' => 'agent', 'department_id' => null];
+$form += ['first_name' => '', 'last_name' => '', 'suffix' => '', 'email' => '', 'role' => 'agent', 'department_id' => null];
 
 $staff = $pdo->query("SELECT u.id, u.user_code, u.username, u.first_name, u.last_name, u.email, u.role, u.status, u.created_at,
         d.name AS department_name,
@@ -137,6 +140,10 @@ $countWhere = static fn(string $key, string $value): int => count(array_filter($
             <div class="field">
                 <label for="last_name">Last name *</label>
                 <input id="last_name" name="last_name" required maxlength="80" autocomplete="off" value="<?= mentora_h($form['last_name']) ?>">
+            </div>
+            <div class="field">
+                <label for="name_suffix">Suffix (optional)</label>
+                <?= mentora_name_suffix_select((string) $form['suffix']) ?>
             </div>
             <div class="field full">
                 <label for="email">Work email *</label>

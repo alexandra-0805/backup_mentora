@@ -43,13 +43,16 @@ if ($link && !$signedIn && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $account['email'] = strtolower($account['email']);
     $account['username'] = strtolower(trim(mentora_post_string('username')));
     $password = mentora_post_string('password');
+    $suffix = mentora_post_string('name_suffix'); // optional: Jr., Sr., II...
+    $lastNameError = mentora_last_name_error($account['last_name'], $suffix);
+    [$account['last_name'], $account['suffix']] = mentora_split_name_suffix(mentora_last_name_with_suffix($account['last_name'], $suffix));
 
     if (!mentora_csrf_valid($_POST['csrf_token'] ?? null)) {
         $errors[] = 'Your session expired. Please try again.';
     }
     $fieldErrors = array_filter([
         'first_name' => mentora_name_error($account['first_name'], 'first name'),
-        'last_name' => mentora_name_error($account['last_name'], 'last name'),
+        'last_name' => $lastNameError,
         'email' => mentora_email_error($account['email']),
         'username' => mentora_username_error($pdo, $account['username'], 0),
         'password' => mentora_password_error($password),
@@ -61,7 +64,7 @@ if ($link && !$signedIn && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (!$errors) {
         try {
-            $result = mentora_join_create_account($pdo, $link, $account['first_name'], $account['last_name'], $account['email'], $account['username'], $password);
+            $result = mentora_join_create_account($pdo, $link, $account['first_name'], mentora_last_name_with_suffix($account['last_name'], $account['suffix']), $account['email'], $account['username'], $password);
         } catch (PDOException $exception) {
             error_log('Mentora join failed: ' . $exception->getMessage());
             $result = ['ok' => false, 'error' => 'We couldn’t create your account right now. Please try again.'];
@@ -149,6 +152,11 @@ require __DIR__ . '/../includes/header.php';
                             <label for="last_name">Last name *</label>
                             <input id="last_name" name="last_name" required minlength="2" maxlength="80" autocomplete="family-name" placeholder="Last name" data-check="name" data-label="last name" aria-describedby="last_name-error"<?= $invalid('last_name') ?> value="<?= $h($account['last_name']) ?>">
                             <?= $fieldError('last_name') ?>
+                        </div>
+                        <div class="field">
+                            <label for="name_suffix">Suffix <small>(optional)</small></label>
+                            <?= mentora_name_suffix_select((string) ($account['suffix'] ?? '')) ?>
+                            <small>Jr., Sr., II, III… if it’s part of your name.</small>
                         </div>
                         <div class="field full">
                             <label for="email">Email address *</label>

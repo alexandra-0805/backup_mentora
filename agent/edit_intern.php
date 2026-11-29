@@ -32,18 +32,23 @@ if (mentora_is_post()) {
         mentora_redirect('agent/edit_intern.php?id=' . $id . '#certificate');
     }
     $first = mb_substr(trim((string) ($_POST['first_name'] ?? '')), 0, 80);
-    $last = mb_substr(trim((string) ($_POST['last_name'] ?? '')), 0, 80);
+    $suffix = mentora_post_string('name_suffix'); // optional: Jr., Sr., II...
+    $lastNameError = mentora_last_name_error(trim((string) ($_POST['last_name'] ?? '')), $suffix);
+    $last = mentora_last_name_with_suffix(mb_substr(trim((string) ($_POST['last_name'] ?? '')), 0, 80), $suffix); // "Dela Cruz Jr."
     $hours = (int) ($_POST['required_hours'] ?? 0);
     $departmentId = (int) ($_POST['department_id'] ?? 0) ?: null;
     $agentId = (int) ($_POST['agent_id'] ?? 0) ?: null;
     $validDepartment = $departmentId === null || in_array($departmentId, array_map('intval', array_column(mentora_departments($pdo), 'id')), true);
     $validAgent = $agentId === null || in_array($agentId, array_map('intval', array_column(mentora_active_agents($pdo), 'id')), true);
-    $error = match (true) {
-        $first === '' || $last === '' => 'First and last name are required.',
-        $hours < 1 || $hours > 5000 => 'Required hours must be between 1 and 5000.',
-        !$validDepartment || !$validAgent => 'Please choose a team and agent from the list.',
-        default => null,
-    };
+    // Same name rules as sign-up and HR's account forms.
+    $error = ($first === '' || $last === '' ? 'First and last name are required.' : null)
+        ?? mentora_name_error($first, 'first name')
+        ?? $lastNameError
+        ?? match (true) {
+            $hours < 1 || $hours > 5000 => 'Required hours must be between 1 and 5000.',
+            !$validDepartment || !$validAgent => 'Please choose a team and agent from the list.',
+            default => null,
+        };
     if ($error !== null) {
         mentora_flash($error, 'error');
         mentora_redirect('agent/edit_intern.php?id=' . $id);
@@ -186,7 +191,10 @@ $intern = $findIntern($pdo, $id);
                 <div class="field">
                     <label for="first_name">First name *</label><input id="first_name" name="first_name" required maxlength="80" value="<?= mentora_h($intern['first_name']) ?>"></div>
                 <div class="field">
-                    <label for="last_name">Last name *</label><input id="last_name" name="last_name" required maxlength="80" value="<?= mentora_h($intern['last_name']) ?>"></div>
+                    <?php [$lastNameOnly, $nameSuffix] = mentora_split_name_suffix((string) $intern['last_name']); ?>
+                    <label for="last_name">Last name *</label><input id="last_name" name="last_name" required maxlength="80" value="<?= mentora_h($lastNameOnly) ?>"></div>
+                <div class="field">
+                    <label for="name_suffix">Suffix (optional)</label><?= mentora_name_suffix_select($nameSuffix) ?></div>
                 <div class="field full">
                     <label>Email address</label><input value="<?= mentora_h($intern['email']) ?>" disabled><small>Email changes are handled by HR in Users &amp; access.</small>
                 </div>

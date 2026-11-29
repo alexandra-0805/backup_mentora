@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../workflow.php';
 require_once __DIR__ . '/../social_profiles.php';
+require_once __DIR__ . '/../application_fields.php'; // mobile and role rules shared with the application form
 
 $folder = mentora_pathway_folder($pathway ?? 'intern'); // $pathway is set by applicant/{intern,employee}/profile.php
 $self = 'applicant/' . $folder . '/profile.php';
@@ -69,9 +70,19 @@ if (mentora_is_post()) {
             'skills' => $field('skills', 2000),
         ];
         $hours = (int) ($_POST['required_hours'] ?? 0);
+        // Same rules as the application form (includes/application_fields.php): "0917 123 4567" is saved as "+63 9171234567".
+        $values['mobile'] = mentora_phone_join(...mentora_phone_split($values['mobile']));
+        $roleOptions = $folder === 'intern' ? [] : mentora_employee_role_options(mentora_employee_role_groups($pdo));
+        if ($folder !== 'intern') {
+            $values['desired_role'] = mentora_choice_match($values['desired_role'], [$roleOptions]) ?? $values['desired_role'];
+        }
         $error = match (true) {
-            $values['mobile'] !== '' && !preg_match('/^[0-9+()\s-]{7,20}$/', $values['mobile']) => 'Please enter a valid mobile number.',
+            $values['mobile'] === '' => 'Please enter your mobile number.',
+            !mentora_phone_valid($values['mobile']) => 'Please enter a valid mobile number, e.g. +63 9171234567 for a Philippine number.',
+            $folder === 'intern' && ($values['school'] === '' || $values['course'] === '') => 'Please enter your school and course.',
             $folder === 'intern' && ($hours < 1 || $hours > 5000) => 'Required internship hours must be between 1 and 5000.',
+            $folder !== 'intern' && $values['desired_role'] === '' => 'Please choose the employee VA role you applied for.',
+            $folder !== 'intern' && !in_array($values['desired_role'], $roleOptions, true) => 'Please choose a role from the list.',
             default => null,
         };
         if ($error !== null) {
@@ -208,19 +219,24 @@ $docStatus = ['in_review' => ['info', 'In review'], 'published' => ['', 'Verifie
                 <div class="field"><label>Full name</label><input value="<?= mentora_h($fullName) ?>" disabled></div>
                 <div class="field"><label>Email address</label><input value="<?= mentora_h($currentUser['email']) ?>" disabled></div>
                 <div class="field">
-                    <label for="mobile">Mobile number</label><input id="mobile" name="mobile" inputmode="tel" maxlength="40" value="<?= $value('mobile') ?>"></div>
+                    <label for="mobile">Mobile number *</label><input id="mobile" name="mobile" inputmode="tel" maxlength="40" required placeholder="+63 9171234567" value="<?= $value('mobile') ?>"></div>
                 <div class="field">
                     <label for="location">Current city / province</label><input id="location" name="location" maxlength="190" value="<?= $value('location') ?>"></div>
                 <?php if ($isIntern): ?>
                     <div class="field">
-                        <label for="school">School / university</label><input id="school" name="school" maxlength="190" value="<?= $value('school') ?>"></div>
+                        <label for="school">School / university *</label><input id="school" name="school" maxlength="190" required value="<?= $value('school') ?>"></div>
                     <div class="field">
-                        <label for="course">Degree / program</label><input id="course" name="course" maxlength="190" value="<?= $value('course') ?>"></div>
+                        <label for="course">Degree / program *</label><input id="course" name="course" maxlength="190" required value="<?= $value('course') ?>"></div>
                     <div class="field">
                         <label for="required_hours">Required internship hours *</label><input id="required_hours" name="required_hours" type="number" min="1" max="5000" required value="<?= mentora_required_hours($person) ?>"></div>
                 <?php endif; ?>
                 <div class="field">
-                    <label for="desired_role"><?= $isIntern ? 'Preferred role' : 'Role / title' ?></label><input id="desired_role" name="desired_role" maxlength="190" value="<?= $value('desired_role') ?>"></div>
+                    <?php if ($isIntern): ?>
+                    <label for="desired_role">Preferred role</label><input id="desired_role" name="desired_role" maxlength="190" value="<?= $value('desired_role') ?>">
+                    <?php else: ?>
+                    <label for="desired_role">Role / title *</label><input id="desired_role" name="desired_role" maxlength="190" required list="desired-role-options" autocomplete="off" value="<?= $value('desired_role') ?>">
+                    <datalist id="desired-role-options"><?php foreach (mentora_employee_role_options(mentora_employee_role_groups($pdo)) as $roleOption): ?><option value="<?= mentora_h($roleOption) ?>"><?php endforeach; ?></datalist>
+                    <?php endif; ?></div>
                 <div class="field full">
                     <label for="skills">Skills & tools</label><textarea id="skills" name="skills" rows="3" maxlength="2000" placeholder="Separate with commas"><?= $value('skills') ?></textarea>
                 </div>

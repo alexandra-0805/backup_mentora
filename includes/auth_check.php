@@ -381,6 +381,65 @@ function mentora_name_error(string $name, string $label): ?string
 }
 
 /**
+ * Optional name suffixes. The suffix is saved at the end of the last name ("Dela Cruz Jr."), so every page,
+ * email and certificate that shows first + last name shows it too; forms show it as its own "Suffix" choice.
+ */
+const MENTORA_NAME_SUFFIXES = ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V'];
+
+/**
+ * A last name split from its suffix: "Dela Cruz Jr." -> ['Dela Cruz', 'Jr.'], "Santos, jr" -> ['Santos', 'Jr.'],
+ * "Reyes III" -> ['Reyes', 'III'], "Garcia" -> ['Garcia', ''].
+ */
+function mentora_split_name_suffix(string $lastName): array
+{
+    $lastName = trim($lastName);
+    if (preg_match('/^(.*?\S)[\s,]+(jr|sr|iii|ii|iv|v)\.?$/iu', $lastName, $match)) {
+        $key = strtolower($match[2]);
+        return [rtrim($match[1], ' ,'), $key === 'jr' ? 'Jr.' : ($key === 'sr' ? 'Sr.' : strtoupper($key))];
+    }
+
+    return [$lastName, ''];
+}
+
+/**
+ * The last name to save: the typed last name plus the chosen suffix ('' = none). A suffix typed into the
+ * last name itself is kept (and never doubled): "Dela Cruz" + "Jr." -> "Dela Cruz Jr.".
+ */
+function mentora_last_name_with_suffix(string $lastName, string $suffix): string
+{
+    [$base, $typed] = mentora_split_name_suffix($lastName);
+    $suffix = in_array($suffix, MENTORA_NAME_SUFFIXES, true) ? $suffix : $typed;
+
+    return $suffix !== '' ? $base . ' ' . $suffix : $base;
+}
+
+/** Validation for a last name and its optional suffix (same rules as mentora_name_error, plus the suffix list). */
+function mentora_last_name_error(string $lastName, string $suffix): ?string
+{
+    if ($suffix !== '' && !in_array($suffix, MENTORA_NAME_SUFFIXES, true)) {
+        return 'Please choose a suffix from the list, or leave it empty.';
+    }
+    $error = mentora_name_error(mentora_split_name_suffix($lastName)[0], 'last name');
+    if ($error === null && mb_strlen(mentora_last_name_with_suffix($lastName, $suffix)) > 80) {
+        return 'Last name and suffix must be 80 characters or fewer.';
+    }
+
+    return $error;
+}
+
+/** The optional "Suffix" dropdown (field name name_suffix). */
+function mentora_name_suffix_select(string $selected, string $id = 'name_suffix'): string
+{
+    $h = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $html = '<select id="' . $h($id) . '" name="name_suffix" autocomplete="honorific-suffix"><option value="">None</option>';
+    foreach (MENTORA_NAME_SUFFIXES as $suffix) {
+        $html .= '<option value="' . $h($suffix) . '"' . ($suffix === $selected ? ' selected' : '') . '>' . $h($suffix) . '</option>';
+    }
+
+    return $html . '</select>';
+}
+
+/**
  * The mailbox an email address really reaches, for "one account per email": lowercase, and for Gmail the dots
  * and any "+tag" in the name are ignored (Gmail delivers weezer.0906+x@gmail.com to weezer0906@gmail.com).
  */

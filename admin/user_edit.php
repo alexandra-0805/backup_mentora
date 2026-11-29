@@ -40,6 +40,9 @@ if (mentora_is_post()) {
 
     $first = mb_substr(trim((string) ($_POST['first_name'] ?? '')), 0, 80);
     $last = mb_substr(trim((string) ($_POST['last_name'] ?? '')), 0, 80);
+    $suffix = mentora_post_string('name_suffix'); // optional: Jr., Sr., II...
+    $lastNameError = mentora_last_name_error($last, $suffix);
+    $savedLast = mentora_last_name_with_suffix($last, $suffix); // "Dela Cruz Jr."
     $email = mb_strtolower(trim((string) ($_POST['email'] ?? '')));
     $role = (string) ($_POST['role'] ?? 'applicant');
     $pathway = (string) ($_POST['pathway'] ?? 'employee_va');
@@ -49,15 +52,18 @@ if (mentora_is_post()) {
     $validAgent = $agentId === null || in_array($agentId, array_map('intval', array_column(mentora_active_agents($pdo), 'id')), true);
     // One account per email (Gmail lookalikes such as dots or "+tags" count as the same email).
     $emailTaken = static fn(PDO $pdo, string $email, int $exceptId): bool => mentora_find_account_by_email($pdo, $email, $exceptId) !== null;
-    $formError = match (true) {
-        $action !== 'save' => null,
-        $first === '' || $last === '' => 'First and last name are required.',
-        !filter_var($email, FILTER_VALIDATE_EMAIL) => 'Please enter a valid email address.',
-        $emailTaken($pdo, $email, $id) => 'Another account already uses that email.',
-        !isset($roles[$role]) || !isset($pathways[$pathway]) => 'Please choose a role and pathway.',
-        !$validDepartment || !$validAgent => 'Please choose a department and agent from the list.',
-        default => null,
-    };
+    // Same name and email rules as creating an account (staff_accounts.php, sign-up).
+    $formError = $action !== 'save' ? null
+        : (($first === '' || $last === '' ? 'First and last name are required.' : null)
+            ?? mentora_name_error($first, 'first name')
+            ?? $lastNameError
+            ?? mentora_email_error($email)
+            ?? match (true) {
+                $emailTaken($pdo, $email, $id) => 'Another account already uses that email.',
+                !isset($roles[$role]) || !isset($pathways[$pathway]) => 'Please choose a role and pathway.',
+                !$validDepartment || !$validAgent => 'Please choose a department and agent from the list.',
+                default => null,
+            });
     if ($formError !== null) {
         mentora_flash($formError, 'error');
         mentora_redirect($back);
@@ -79,7 +85,7 @@ if (mentora_is_post()) {
             mentora_redirect($back);
         }
         $pdo->prepare('UPDATE users SET first_name = ?, last_name = ?, email = ?, role = ?, pathway = ?, department_id = ?, agent_id = ? WHERE id = ?')
-            ->execute([$first, $last, $email, $role, $pathway, $departmentId, $agentId, $id]);
+            ->execute([$first, $savedLast, $email, $role, $pathway, $departmentId, $agentId, $id]);
         if ($role === 'applicant' && $user['status'] === 'active' && ((int) $user['department_id'] !== (int) $departmentId || (int) $user['agent_id'] !== (int) $agentId)) {
             $folder = mentora_pathway_folder($pathway);
             mentora_notify(
@@ -94,7 +100,7 @@ if (mentora_is_post()) {
             mentora_notify(
                 $pdo,
                 $agentId,
-                'New intern assigned: ' . $first . ' ' . $last,
+                'New intern assigned: ' . $first . ' ' . $savedLast,
                 'You are now their supervising agent.',
                 'agent/edit_intern.php?id=' . $id
             );
@@ -162,7 +168,10 @@ $statusBadge = [
                 <div class="field">
                     <label for="first_name">First name *</label><input id="first_name" name="first_name" required maxlength="80" value="<?= mentora_h($user['first_name']) ?>"></div>
                 <div class="field">
-                    <label for="last_name">Last name *</label><input id="last_name" name="last_name" required maxlength="80" value="<?= mentora_h($user['last_name']) ?>"></div>
+                    <?php [$lastNameOnly, $nameSuffix] = mentora_split_name_suffix((string) $user['last_name']); ?>
+                    <label for="last_name">Last name *</label><input id="last_name" name="last_name" required maxlength="80" value="<?= mentora_h($lastNameOnly) ?>"></div>
+                <div class="field">
+                    <label for="name_suffix">Suffix (optional)</label><?= mentora_name_suffix_select($nameSuffix) ?></div>
                 <div class="field full">
                     <label for="email">Email *</label><input id="email"
                         name="email"
