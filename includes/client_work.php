@@ -9,7 +9,7 @@
  *   Clients        HR admins and agents add and edit; only HR deletes (a client with tasks can't be deleted)
  *   Tasks          HR admins and agents add, assign, edit and delete; interns and employees see their own
  *                  ("My tasks") and update the status and deliverable link
- * (The Link bank pages were removed; its link_bank table is still in config/db.php, unused.)
+ * (The Link bank pages were removed, and so is its link_bank table: config/db.php drops it while it's empty.)
  */
 
 declare(strict_types=1);

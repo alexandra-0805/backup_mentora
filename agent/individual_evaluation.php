@@ -56,7 +56,7 @@ if (mentora_is_post()) {
     $score = $ratings ? round(array_sum($ratings) / count($ratings), 1) : null;
     $status = $publish ? 'published' : ($evaluation['status'] === 'published' ? 'published' : 'draft');
     $pdo->prepare('UPDATE evaluations
-        SET evaluator_id = ?, ratings = ?, score = ?, strengths = ?, improvements = ?, next_steps = ?, feedback = ?, status = ?, published_at = IF(? AND published_at IS NULL, NOW(), published_at)
+        SET evaluator_id = ?, ratings = ?, score = ?, strengths = ?, improvements = ?, next_steps = ?, status = ?, published_at = IF(? AND published_at IS NULL, NOW(), published_at)
         WHERE id = ?')
         ->execute([
             $me['id'],
@@ -65,7 +65,6 @@ if (mentora_is_post()) {
             $strengths ?: null,
             $improvements ?: null,
             $nextSteps ?: null,
-            $strengths ?: null,
             $status,
             $publish ? 1 : 0,
             $id

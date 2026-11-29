@@ -211,7 +211,6 @@ try {
             score DECIMAL(3,1) NULL,
             status ENUM("draft", "pending", "published") NOT NULL DEFAULT "pending",
             due_date DATE NULL,
-            feedback TEXT NULL,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             CONSTRAINT fk_evaluations_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
@@ -500,7 +499,7 @@ try {
         $pdo->exec('ALTER TABLE evaluations
             ADD COLUMN evaluator_id INT UNSIGNED NULL AFTER user_id,
             ADD COLUMN ratings TEXT NULL AFTER score,
-            ADD COLUMN strengths TEXT NULL AFTER feedback,
+            ADD COLUMN strengths TEXT NULL AFTER due_date,
             ADD COLUMN improvements TEXT NULL AFTER strengths,
             ADD COLUMN next_steps VARCHAR(255) NULL AFTER improvements,
             ADD COLUMN published_at DATETIME NULL AFTER next_steps,
@@ -839,16 +838,14 @@ try {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
 
-    // End-of-Day Updates: one per person per workday (the unique key), with what they finished, what's in
-    // the way, and what's next. Separate from work_reports (hours and approval), which is unchanged.
+    // End-of-Day Updates: one per person per workday (the unique key), with what they finished (the day, times,
+    // hours and notes are added below). Separate from work_reports (hours and approval), which is unchanged.
     $pdo->exec(
         'CREATE TABLE IF NOT EXISTS eod_updates (
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             user_id INT UNSIGNED NOT NULL,
             work_date DATE NOT NULL,
             completed_work TEXT NOT NULL,
-            blockers TEXT NULL,
-            next_day_focus TEXT NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             UNIQUE KEY uq_eod_updates_person_day (user_id, work_date),
@@ -873,25 +870,178 @@ try {
             ADD COLUMN hours_worked DECIMAL(4,1) NULL AFTER time_out, ADD COLUMN notes TEXT NULL AFTER completed_work');
     }
 
-    // Link Bank: links the team uses often, grouped by category. client_id ties a link to its client;
-    // NULL means a general team link. No page uses it any more (the Link bank pages were removed); the table is kept.
-    $pdo->exec(
-        'CREATE TABLE IF NOT EXISTS link_bank (
-            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-            category VARCHAR(80) NOT NULL,
-            title VARCHAR(160) NOT NULL,
-            url VARCHAR(500) NOT NULL,
-            description VARCHAR(255) NULL,
-            client_id INT UNSIGNED NULL,
-            added_by INT UNSIGNED NULL,
-            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            KEY idx_link_bank_category (category, title),
-            KEY idx_link_bank_client (client_id),
-            CONSTRAINT fk_link_bank_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL,
-            CONSTRAINT fk_link_bank_user FOREIGN KEY (added_by) REFERENCES users(id) ON DELETE SET NULL
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
-    );
+    // ---------- Removed: columns and a table nothing uses any more ----------
+    // Any text still in them is kept first: moved into the column that replaced it. Each step runs once (while the
+    // column or table is still there); a step that fails is logged and the site keeps working.
+    (static function (PDO $pdo): void {
+        // End-of-day updates: "blockers" and "next day focus" were replaced by notes (the end-of-day report format).
+        try {
+            $eodColumns = $pdo->query('SHOW COLUMNS FROM eod_updates')->fetchAll(PDO::FETCH_COLUMN);
+            if (in_array('blockers', $eodColumns, true) && in_array('next_day_focus', $eodColumns, true)) {
+                // Emptied in the same statement, so text is never moved twice if the drop below has to run again.
+                $pdo->exec("UPDATE eod_updates SET
+                        notes = NULLIF(CONCAT_WS('\n\n', NULLIF(notes, ''),
+                            IF(COALESCE(blockers, '') <> '', CONCAT('Blockers: ', blockers), NULL),
+                            IF(COALESCE(next_day_focus, '') <> '', CONCAT('Next day focus: ', next_day_focus), NULL)), ''),
+                        blockers = NULL,
+                        next_day_focus = NULL
+                    WHERE COALESCE(blockers, '') <> '' OR COALESCE(next_day_focus, '') <> ''");
+                $pdo->exec('ALTER TABLE eod_updates DROP COLUMN blockers, DROP COLUMN next_day_focus');
+            }
+        } catch (Throwable $exception) {
+            error_log("Mentora schema: couldn't remove eod_updates.blockers / next_day_focus: " . $exception->getMessage());
+        }
+
+        // Evaluations: "feedback" only ever held a copy of "strengths". Text that isn't already in strengths is added to it.
+        try {
+            if (in_array('feedback', $pdo->query('SHOW COLUMNS FROM evaluations')->fetchAll(PDO::FETCH_COLUMN), true)) {
+                $pdo->exec("UPDATE evaluations SET
+                        strengths = CONCAT_WS('\n\n', NULLIF(strengths, ''), feedback),
+                        feedback = NULL
+                    WHERE COALESCE(feedback, '') <> '' AND COALESCE(feedback, '') <> COALESCE(strengths, '')");
+                $pdo->exec('ALTER TABLE evaluations DROP COLUMN feedback');
+            }
+        } catch (Throwable $exception) {
+            error_log("Mentora schema: couldn't remove evaluations.feedback: " . $exception->getMessage());
+        }
+
+        // Link Bank: its pages were removed. The table is dropped only while it's empty, so no saved link is lost.
+        try {
+            if ($pdo->query("SHOW TABLES LIKE 'link_bank'")->fetchColumn() !== false) {
+                $links = (int) $pdo->query('SELECT COUNT(*) FROM link_bank')->fetchColumn();
+                if ($links === 0) {
+                    $pdo->exec('DROP TABLE link_bank');
+                } elseif (random_int(1, 100) === 1) { // checked on every page load: log only now and then
+                    error_log("Mentora schema: link_bank is unused but still has $links link(s); export them, empty the table, and it will be removed.");
+                }
+            }
+        } catch (Throwable $exception) {
+            error_log("Mentora schema: couldn't remove link_bank: " . $exception->getMessage());
+        }
+    })($pdo);
+
+    // ---------- Integrity: foreign keys and "only one" rules for links the code used to keep alone ----------
+    // Each link gets a foreign key (and with it an index, so e.g. a department's people or an agent's interns are
+    // found without reading every user): it can then never point at a row that no longer exists. A link that
+    // already points at a missing row is cleared first, which is what ON DELETE SET NULL would have done (leftover
+    // call signals, which can't be cleared, are removed). Two "only one" rules become unique keys:
+    //   applications  one per person (the code always reads and updates the person's newest one)
+    //   work_reports  one end-of-day report per person per date (a returned one is corrected in place)
+    // A unique key waits while duplicate rows exist (logged now and then), so no data is ever deleted to add it.
+    // Value ranges become CHECK rules, so a rating, score or number of hours outside its range can't be saved even
+    // by hand (phpMyAdmin) or by a bug; the app checks the same ranges on its forms. Like unique keys, a rule waits
+    // while rows outside it exist. They need MariaDB 10.3.10+ or MySQL 8.0.16+ (older servers ignore CHECK, so they're skipped).
+    // Runs only until everything is in place; a step that fails is logged and the site keeps working.
+    (static function (PDO $pdo): void {
+        $links = [
+            // constraint => [table, column, referenced table, on delete]
+            'fk_users_department' => ['users', 'department_id', 'departments', 'SET NULL'],
+            'fk_users_agent' => ['users', 'agent_id', 'users', 'SET NULL'],
+            'fk_users_referred_by' => ['users', 'referred_by', 'users', 'SET NULL'],
+            'fk_evaluations_evaluator' => ['evaluations', 'evaluator_id', 'users', 'SET NULL'],
+            'fk_documents_uploaded_by' => ['documents', 'uploaded_by', 'users', 'SET NULL'],
+            'fk_applications_resume' => ['applications', 'resume_document_id', 'documents', 'SET NULL'],
+            'fk_ai_reviews_application' => ['ai_reviews', 'application_id', 'applications', 'SET NULL'],
+            'fk_calls_log_message' => ['calls', 'log_message_id', 'messages', 'SET NULL'],
+            'fk_call_signals_sender' => ['call_signals', 'sender_id', 'users', 'CASCADE'],
+            'fk_group_call_signals_from' => ['group_call_signals', 'from_user', 'users', 'CASCADE'],
+            'fk_group_call_signals_to' => ['group_call_signals', 'to_user', 'users', 'CASCADE'],
+        ];
+        $uniqueKeys = [
+            // unique key => [table, columns]
+            'uq_applications_user' => ['applications', 'user_id'],
+            'uq_work_reports_day' => ['work_reports', 'user_id, report_date'],
+        ];
+        $checks = [
+            // check => [table, rule]. A NULL value passes (it means "not given").
+            'chk_site_feedback_rating' => ['site_feedback', 'rating BETWEEN 1 AND 5'],                       // 1-5 stars
+            'chk_evaluations_score' => ['evaluations', 'score IS NULL OR score BETWEEN 1 AND 5'],          // average of 1-5 ratings
+            'chk_training_progress_quiz' => ['training_progress', 'quiz_score IS NULL OR quiz_score <= 100'], // percent
+            'chk_ai_reviews_score' => ['ai_reviews', 'score <= 100'],                                     // 0-100
+            'chk_ai_assessments_score' => ['ai_assessments', 'score <= 100'],                             // 0-100
+            'chk_applications_hours' => ['applications', 'required_hours IS NULL OR required_hours BETWEEN 1 AND 5000'],
+            'chk_applications_experience' => ['applications', 'experience_years IS NULL OR experience_years <= 50'],
+            'chk_work_reports_hours' => ['work_reports', 'hours BETWEEN 0 AND 24'],                       // hours in one day
+            'chk_eod_updates_hours' => ['eod_updates', 'hours_worked IS NULL OR hours_worked BETWEEN 0 AND 24'],
+            'chk_training_records_hours' => ['training_records', 'hours_logged >= 0'],
+            'chk_training_records_modules' => ['training_records', 'modules_completed <= modules_total'],
+            'chk_attendance_times' => ['attendance', 'time_in IS NULL OR time_out IS NULL OR time_out >= time_in'],
+        ];
+        $version = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
+        // From these versions a CHECK is enforced and listed in information_schema (so it's added only once).
+        $checksWork = stripos($version, 'mariadb') !== false ? version_compare($version, '10.3.10', '>=') : version_compare($version, '8.0.16', '>=');
+        if (!$checksWork) {
+            $checks = [];
+        }
+        // Which are in place already. Asked table by table with the database name given: MariaDB then reads only
+        // those tables (a few ms), instead of every table on the server (hundreds of ms on each page load).
+        $names = [...array_keys($links), ...array_keys($uniqueKeys), ...array_keys($checks)];
+        $database = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
+        $existing = $pdo->prepare('SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS
+            WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND CONSTRAINT_NAME IN (' . implode(', ', array_fill(0, count($names), '?')) . ')');
+        $have = [];
+        foreach (array_unique([...array_column($links, 0), ...array_column($uniqueKeys, 0), ...array_column($checks, 0)]) as $table) {
+            $existing->execute([$database, $table, ...$names]);
+            array_push($have, ...$existing->fetchAll(PDO::FETCH_COLUMN));
+        }
+        if (count($have) >= count($names)) {
+            return; // all in place
+        }
+
+        foreach ($links as $name => [$table, $column, $parent, $onDelete]) {
+            if (in_array($name, $have, true)) {
+                continue;
+            }
+            try {
+                $missing = "$table t LEFT JOIN $parent p ON p.id = t.$column WHERE t.$column IS NOT NULL AND p.id IS NULL";
+                if ($onDelete === 'SET NULL') {
+                    $pdo->exec("UPDATE $table t LEFT JOIN $parent p ON p.id = t.$column SET t.$column = NULL WHERE t.$column IS NOT NULL AND p.id IS NULL");
+                } else {
+                    $pdo->exec("DELETE t FROM $missing");
+                }
+                $pdo->exec("ALTER TABLE $table ADD CONSTRAINT $name FOREIGN KEY ($column) REFERENCES $parent(id) ON DELETE $onDelete");
+            } catch (Throwable $exception) {
+                error_log("Mentora schema: couldn't add $name: " . $exception->getMessage());
+            }
+        }
+
+        foreach ($uniqueKeys as $name => [$table, $columns]) {
+            if (in_array($name, $have, true)) {
+                continue;
+            }
+            try {
+                $duplicates = (int) $pdo->query("SELECT COUNT(*) FROM (SELECT 1 FROM $table GROUP BY $columns HAVING COUNT(*) > 1) d")->fetchColumn();
+                if ($duplicates > 0) {
+                    if (random_int(1, 100) === 1) { // checked on every page load: log only now and then
+                        error_log("Mentora schema: $name waits: $duplicates duplicate group(s) in $table ($columns). Merge or remove them by hand.");
+                    }
+                    continue;
+                }
+                $pdo->exec("ALTER TABLE $table ADD UNIQUE KEY $name ($columns)");
+            } catch (Throwable $exception) {
+                error_log("Mentora schema: couldn't add $name: " . $exception->getMessage());
+            }
+        }
+
+        foreach ($checks as $name => [$table, $rule]) {
+            if (in_array($name, $have, true)) {
+                continue;
+            }
+            try {
+                // Same logic as the CHECK itself: a row breaks it only when the rule is false (NULL passes).
+                $outside = (int) $pdo->query("SELECT COUNT(*) FROM $table WHERE NOT ($rule)")->fetchColumn();
+                if ($outside > 0) {
+                    if (random_int(1, 100) === 1) { // checked on every page load: log only now and then
+                        error_log("Mentora schema: $name waits: $outside row(s) in $table break ($rule). Correct them by hand.");
+                    }
+                    continue;
+                }
+                $pdo->exec("ALTER TABLE $table ADD CONSTRAINT $name CHECK ($rule)");
+            } catch (Throwable $exception) {
+                error_log("Mentora schema: couldn't add $name: " . $exception->getMessage());
+            }
+        }
+    })($pdo);
 } catch (PDOException $exception) {
     error_log('Mentora database connection failed: ' . $exception->getMessage());
     http_response_code(500);

@@ -46,8 +46,16 @@ if (mentora_is_post()) {
                     WHERE id = ?")
                     ->execute([...$fields, $report['id']]);
             } else {
-                $pdo->prepare('INSERT INTO work_reports (user_id, report_date, day_name, time_in, time_out, hours, summary, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-                    ->execute([$userId, $date, ...$fields]);
+                try {
+                    $pdo->prepare('INSERT INTO work_reports (user_id, report_date, day_name, time_in, time_out, hours, summary, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+                        ->execute([$userId, $date, ...$fields]);
+                } catch (PDOException $exception) {
+                    if ($exception->getCode() !== '23000') {
+                        throw $exception;
+                    }
+                    // Sent twice at the same moment (e.g. a double click): the first one was saved (uq_work_reports_day).
+                    $error = 'You already sent an end-of-day report for ' . mentora_eod_date($date) . '.';
+                }
             }
         }
         if ($error !== null) {
