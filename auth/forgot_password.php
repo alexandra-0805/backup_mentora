@@ -9,9 +9,18 @@ $error = '';
 $email = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim(mentora_post_string('email'));
+    $subject = mentora_subject_hash($email);
     if (!mentora_csrf_valid($_POST['csrf_token'] ?? null)) {
         $error = 'Your session expired. Please try again.';
-    } elseif (filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $error = 'Please enter a valid email address.';
+    } elseif (mentora_reset_blocked($pdo, $subject)) {
+        // Too many codes asked for (includes/auth_check.php). Checked before the account lookup, so it says the same
+        // thing for registered and unknown emails.
+        $error = 'Too many reset requests. Please wait ' . MENTORA_RESET_WINDOW_MINUTES . ' minutes and try again. If you already got a code, you can still use the newest one.';
+    } else {
+        // Every request counts, whether or not the account exists.
+        mentora_attempts_record($pdo, 'reset', $subject);
         // Only confirmed accounts: an application waiting for HR can't get a password this way.
         $query = $pdo->prepare("SELECT id FROM users WHERE email = ? AND status = 'active'");
         $query->execute([$email]);
@@ -32,8 +41,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         // Same response whether or not the account exists, so this form can't be used to discover registered emails.
         $sent = true;
-    } else {
-        $error = 'Please enter a valid email address.';
     }
 }
 $pageTitle = 'Forgot your password';

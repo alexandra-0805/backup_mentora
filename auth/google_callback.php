@@ -88,8 +88,12 @@ if ($intent === 'join') {
     if (!$result['ok']) {
         $fail($result['error'], 'auth/join.php');
     }
-    $query->execute([$email]);
-    mentora_sign_in($query->fetch());
+    $query->execute([(int) $result['id']]);
+    $newUser = $query->fetch();
+    if (!$newUser) {
+        $fail('Your account was created, but we couldn’t sign you in. Please sign in with Google again.', 'auth/signin.php');
+    }
+    mentora_sign_in($newUser);
     $_SESSION['flash_notice'] = 'Welcome to Mentora, ' . $first . '! Your account is ready.';
     mentora_redirect('auth/pathway.php');
 }

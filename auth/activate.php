@@ -12,9 +12,6 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/account_invites.php';
 
-const MENTORA_ACTIVATE_TRIES = 10;     // code checks per visitor...
-const MENTORA_ACTIVATE_WINDOW = 600;   // ...every 10 minutes
-
 mentora_session_start();
 
 $action = $_SERVER['REQUEST_METHOD'] === 'POST' ? mentora_post_string('action') : '';
@@ -37,22 +34,26 @@ $sendError = '';   // couldn't send a code (email screen)
 $codeNotice = is_array($_SESSION['activate_notice'] ?? null) ? $_SESSION['activate_notice'] : null;   // after sending
 unset($_SESSION['activate_notice']);
 
-// "Email me a code" and the code itself share one limit per visitor, so emails can't be swept or codes guessed.
+// "Email me a code" and the code itself share one limit per visitor, and each email address gets only a few new codes,
+// so emails can't be swept or codes guessed (includes/auth_check.php). Kept in the database (auth_attempts), so
+// clearing cookies doesn't reset it.
 if (!$invite && in_array($action, ['send_code', 'use_code'], true)) {
-    $tries = array_filter((array) ($_SESSION['activate_tries'] ?? []), static fn($t) => is_int($t) && $t > time() - MENTORA_ACTIVATE_WINDOW);
     $problem = '';
+    $subject = mentora_subject_hash($codeEmail);
     if (!mentora_csrf_valid($_POST['csrf_token'] ?? null)) {
         $problem = 'Your session expired. Please try again.';
-    } elseif (count($tries) >= MENTORA_ACTIVATE_TRIES) {
-        $problem = 'Too many tries in a short time. Please wait a few minutes and try again.';
+    } elseif (mentora_activate_visitor_blocked($pdo)) {
+        $problem = 'Too many tries in a short time. Please wait ' . MENTORA_ACTIVATE_TRIES_WINDOW_MINUTES . ' minutes and try again.';
     } else {
-        $tries[] = time();
-        $_SESSION['activate_tries'] = array_values($tries);
         if ($action === 'send_code') {
             // Email a new activation code in its own email, then ask for it on the code screen.
             if (($emailProblem = mentora_email_error($codeEmail)) !== null) {
                 $problem = $emailProblem;
+            } elseif (mentora_activate_email_blocked($pdo, $subject)) {
+                $problem = 'Too many codes were asked for this email. Please wait ' . MENTORA_ACTIVATE_CODES_WINDOW_MINUTES
+                    . ' minutes and try again, or use the newest code you already received.';
             } else {
+                mentora_attempts_record($pdo, 'activate_send', $subject);
                 $sent = mentora_send_activation_code($pdo, $codeEmail);
                 if ($sent['ok'] || $sent['too_soon']) {   // too_soon: the code sent a minute ago still works
                     $_SESSION['activate_code_email'] = $codeEmail;
@@ -65,6 +66,7 @@ if (!$invite && in_array($action, ['send_code', 'use_code'], true)) {
             }
         } else {
             // The activation code from that email.
+            mentora_attempts_record($pdo, 'activate_code', $subject);
             $checked = mentora_use_invite_code($pdo, $codeEmail, mentora_post_string('code'));
             if ($checked['ok']) {
                 $_SESSION['activate_invite_id'] = (int) $checked['invite']['invite_id'];
@@ -136,7 +138,7 @@ if ($invite && $_SERVER['REQUEST_METHOD'] === 'POST' && $action !== 'use_code') 
             $row = $pdo->prepare('SELECT id, user_code, username, first_name, last_name, email, pathway, password_hash, role FROM users WHERE id = ?');
             $row->execute([$invite['id']]);
             mentora_sign_in($row->fetch());
-            unset($_SESSION['applied'], $_SESSION['activate_invite_id'], $_SESSION['activate_tries'], $_SESSION['activate_code_email']);
+            unset($_SESSION['applied'], $_SESSION['activate_invite_id'], $_SESSION['activate_code_email']);
             $_SESSION['flash_notice'] = 'Welcome to Mentora, ' . $invite['first_name'] . '! Your account is ready. Next, tell us about your qualifications.';
             mentora_redirect(mentora_after_sign_in_path($pdo, $_SESSION['user']));
         }

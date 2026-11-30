@@ -384,6 +384,50 @@ function mentora_signin_blocked(PDO $pdo, string $subjectHash): bool
         || mentora_attempts_count($pdo, 'signin', MENTORA_SIGNIN_WINDOW_MINUTES) >= MENTORA_SIGNIN_TRIES_PER_VISITOR;
 }
 
+/** Password reset code requests (auth/forgot_password.php): per email address from any visitor (stops inbox
+ *  flooding, and caps request-a-code-then-guess to a few tries), and per visitor in total (stops sweeping emails). */
+const MENTORA_RESET_REQUESTS_PER_EMAIL = 3;
+const MENTORA_RESET_REQUESTS_PER_VISITOR = 10;
+const MENTORA_RESET_WINDOW_MINUTES = 15;
+
+/** Has this email address, or this visitor, asked for too many reset codes lately? Counted whether or not the
+ *  account exists, so the answer never reveals which emails are registered. */
+function mentora_reset_blocked(PDO $pdo, string $subjectHash): bool
+{
+    $perEmail = $pdo->prepare('SELECT COUNT(*) FROM auth_attempts WHERE kind = ? AND subject_hash = ? AND created_at > NOW() - INTERVAL '
+        . MENTORA_RESET_WINDOW_MINUTES . ' MINUTE');
+    $perEmail->execute(['reset', $subjectHash]);
+
+    return (int) $perEmail->fetchColumn() >= MENTORA_RESET_REQUESTS_PER_EMAIL
+        || mentora_attempts_count($pdo, 'reset', MENTORA_RESET_WINDOW_MINUTES) >= MENTORA_RESET_REQUESTS_PER_VISITOR;
+}
+
+/** Activation codes (auth/activate.php, "Activate your account" without the link). Each code already stops after
+ *  MENTORA_INVITE_CODE_ATTEMPTS wrong tries; these limits stop someone simply asking for new codes to keep guessing:
+ *  new codes per email address from any visitor, and code sends + checks per visitor in total. */
+const MENTORA_ACTIVATE_CODES_PER_EMAIL = 3;
+const MENTORA_ACTIVATE_CODES_WINDOW_MINUTES = 30;
+const MENTORA_ACTIVATE_TRIES_PER_VISITOR = 10;
+const MENTORA_ACTIVATE_TRIES_WINDOW_MINUTES = 10;
+
+/** Has this visitor sent or checked too many activation codes lately? */
+function mentora_activate_visitor_blocked(PDO $pdo): bool
+{
+    return mentora_attempts_count($pdo, 'activate_send', MENTORA_ACTIVATE_TRIES_WINDOW_MINUTES)
+        + mentora_attempts_count($pdo, 'activate_code', MENTORA_ACTIVATE_TRIES_WINDOW_MINUTES) >= MENTORA_ACTIVATE_TRIES_PER_VISITOR;
+}
+
+/** Have too many activation codes been asked for this email address lately, from any visitor? Counted whether or not
+ *  the email has an account waiting, so the answer never reveals which emails do. */
+function mentora_activate_email_blocked(PDO $pdo, string $subjectHash): bool
+{
+    $query = $pdo->prepare('SELECT COUNT(*) FROM auth_attempts WHERE kind = ? AND subject_hash = ? AND created_at > NOW() - INTERVAL '
+        . MENTORA_ACTIVATE_CODES_WINDOW_MINUTES . ' MINUTE');
+    $query->execute(['activate_send', $subjectHash]);
+
+    return (int) $query->fetchColumn() >= MENTORA_ACTIVATE_CODES_PER_EMAIL;
+}
+
 /**
  * Hash stored in password_resets.token_hash. The column is UNIQUE, so the user id is
  * mixed in; a bare hash of a 6-digit code would collide once any code was reused.

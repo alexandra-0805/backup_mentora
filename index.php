@@ -10,7 +10,6 @@ $homeReviews = mentora_feedback_list($pdo, 4);
 $pageTitle = 'Mentora';
 $bodyClass = 'landing-page';
 
-// Icons are shared with the About us page (includes/icons.php).
 require_once __DIR__ . '/includes/icons.php';
 $icon = 'mentora_icon';
 
