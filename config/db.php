@@ -725,6 +725,21 @@ try {
             CONSTRAINT fk_site_feedback_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+    // Rate limits for sign-in and other public lookups (mentora_attempts_* in includes/auth_check.php): one row per
+    // failed sign-in or "Track your application" lookup. Kept in the database, so clearing cookies doesn't reset it.
+    // Only hashes are stored: ip_hash (sha256 of the visitor's IP) and subject_hash (sha256 of the username / email
+    // typed), never the IP or email itself. Rows older than a day are cleared now and then.
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS auth_attempts (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            kind VARCHAR(20) NOT NULL,
+            ip_hash CHAR(64) NOT NULL,
+            subject_hash CHAR(64) NOT NULL DEFAULT "",
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_auth_attempts_ip (kind, ip_hash, created_at),
+            KEY idx_auth_attempts_subject (kind, subject_hash, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
     // Internship hours, counted automatically (includes/intern_hours.php, account/activity.php): one row per minute
     // in which an intern was clicking, typing or scrolling in Mentora (or had within the last few minutes). Only the number of
     // clicks and keystrokes is kept, never what was typed. The primary key counts each minute once, whatever the tabs.

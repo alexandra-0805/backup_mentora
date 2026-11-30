@@ -324,7 +324,7 @@ function mentora_review_report(PDO $pdo, int $reportId, array $reviewer, string 
     if ($decision === 'return' && $note === '') {
         return [false, 'Add a note so they know what to fix.'];
     }
-    $query = $pdo->prepare("SELECT r.id, r.user_id, r.report_date, r.hours, u.first_name, u.last_name, u.pathway
+    $query = $pdo->prepare("SELECT r.id, r.user_id, r.report_date, r.hours, u.first_name, u.last_name, u.pathway, u.agent_id
         FROM work_reports r
         JOIN users u ON u.id = r.user_id
         WHERE r.id = ? AND r.status = 'submitted'");
@@ -332,6 +332,13 @@ function mentora_review_report(PDO $pdo, int $reportId, array $reviewer, string 
     $report = $query->fetch();
     if (!$report) {
         return [false, 'That report was already reviewed.'];
+    }
+    // Who may review it: HR admins any report; agents the same reports their Reporting overview lists
+    // (mentora_reports_waiting): interns' reports, and reports of people they supervise. Employees' reports are HR's.
+    if (($reviewer['role'] ?? '') !== 'admin'
+        && !(($reviewer['role'] ?? '') === 'agent'
+            && ($report['pathway'] === 'internship' || (int) $report['agent_id'] === (int) $reviewer['id']))) {
+        return [false, 'Only HR can review this report.'];
     }
     $approved = $decision === 'approve';
     $pdo->prepare('UPDATE work_reports SET status = ?, reviewer_id = ?, review_note = ?, reviewed_at = NOW() WHERE id = ?')

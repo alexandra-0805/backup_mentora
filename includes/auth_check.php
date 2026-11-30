@@ -323,6 +323,67 @@ function mentora_csrf_valid(mixed $token): bool
     return is_string($token) && $token !== '' && hash_equals(mentora_csrf_token(), $token);
 }
 
+/* ---------- Rate limits (table auth_attempts, see config/db.php) ---------- */
+
+/** Failed sign-ins allowed for one username/email from one visitor, and for one visitor in total, per window. */
+const MENTORA_SIGNIN_TRIES_PER_ACCOUNT = 5;
+const MENTORA_SIGNIN_TRIES_PER_VISITOR = 30;
+const MENTORA_SIGNIN_WINDOW_MINUTES = 15;
+
+/** The visitor's IP address as a hash (the address itself is never stored). The direct connection's address is
+ *  used, not X-Forwarded-For, which a visitor could set to anything to dodge the limit. */
+function mentora_visitor_hash(): string
+{
+    return hash('sha256', 'mentora-visitor|' . ($_SERVER['REMOTE_ADDR'] ?? ''));
+}
+
+/** A typed username or email as a hash, case-insensitive ('' stays ''). */
+function mentora_subject_hash(string $subject): string
+{
+    $subject = strtolower(trim($subject));
+
+    return $subject === '' ? '' : hash('sha256', 'mentora-subject|' . $subject);
+}
+
+/** How many $kind attempts this visitor made in the last $minutes (only those for $subjectHash, when given). */
+function mentora_attempts_count(PDO $pdo, string $kind, int $minutes, ?string $subjectHash = null): int
+{
+    $sql = 'SELECT COUNT(*) FROM auth_attempts WHERE kind = ? AND ip_hash = ? AND created_at > NOW() - INTERVAL ' . max(1, $minutes) . ' MINUTE';
+    $args = [$kind, mentora_visitor_hash()];
+    if ($subjectHash !== null) {
+        $sql .= ' AND subject_hash = ?';
+        $args[] = $subjectHash;
+    }
+    $query = $pdo->prepare($sql);
+    $query->execute($args);
+
+    return (int) $query->fetchColumn();
+}
+
+/** Count one $kind attempt for this visitor (and the typed subject). Old rows are cleared now and then. */
+function mentora_attempts_record(PDO $pdo, string $kind, string $subjectHash = ''): void
+{
+    $pdo->prepare('INSERT INTO auth_attempts (kind, ip_hash, subject_hash) VALUES (?, ?, ?)')
+        ->execute([$kind, mentora_visitor_hash(), $subjectHash]);
+    if (random_int(1, 50) === 1) {
+        $pdo->exec('DELETE FROM auth_attempts WHERE created_at < NOW() - INTERVAL 1 DAY');
+    }
+}
+
+/** Forget this visitor's $kind attempts for one subject (after a successful sign-in). */
+function mentora_attempts_clear(PDO $pdo, string $kind, string $subjectHash): void
+{
+    $pdo->prepare('DELETE FROM auth_attempts WHERE kind = ? AND ip_hash = ? AND subject_hash = ?')
+        ->execute([$kind, mentora_visitor_hash(), $subjectHash]);
+}
+
+/** Has this visitor used up their failed sign-ins (for this username/email, or in total)? */
+function mentora_signin_blocked(PDO $pdo, string $subjectHash): bool
+{
+    return mentora_attempts_count($pdo, 'signin', MENTORA_SIGNIN_WINDOW_MINUTES, $subjectHash) >= MENTORA_SIGNIN_TRIES_PER_ACCOUNT
+        || mentora_attempts_count($pdo, 'signin', MENTORA_SIGNIN_WINDOW_MINUTES) >= MENTORA_SIGNIN_TRIES_PER_VISITOR;
+}
+
 /**
  * Hash stored in password_resets.token_hash. The column is UNIQUE, so the user id is
  * mixed in; a bare hash of a 6-digit code would collide once any code was reused.

@@ -22,8 +22,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim(mentora_post_string('email'));
     $password = mentora_post_string('password');
 
+    $subject = mentora_subject_hash($email);
     if (!mentora_csrf_valid($_POST['csrf_token'] ?? null)) {
         $error = 'Your session expired. Please try signing in again.';
+    } elseif (mentora_signin_blocked($pdo, $subject)) {
+        // Too many wrong passwords (includes/auth_check.php): checked before the password, so guessing stops here.
+        $error = 'Too many sign-in attempts. Please wait ' . MENTORA_SIGNIN_WINDOW_MINUTES . ' minutes and try again, or reset your password.';
     } else {
         $byEmail = str_contains($email, '@');
         $query = $pdo->prepare(
@@ -37,13 +41,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $hash = $user ? $user['password_hash'] : '$2y$10$hvFgy6881nk50qVsp1kxXO6tADTPBwRbpAHIRfc0ZnPPK9ugVm8Ry';
         $passwordOk = password_verify($password, $hash);
 
-        if ($user && $user['status'] !== 'active') {
-            // Applied but not confirmed yet (or declined): say where they are instead of "wrong password".
+        if (!$user || !$passwordOk) {
+            // Same answer whether or not the account exists, or what state it's in: an account's status is only
+            // shown to someone who knows its password (below). Applicants still waiting have no password yet, so
+            // the Track link is always offered.
+            mentora_attempts_record($pdo, 'signin', $subject);
+            $error = 'The username, email or password you entered is incorrect. If you applied recently, your account isn’t ready yet:';
+            $showTrack = true;
+        } elseif ($user['status'] !== 'active') {
+            // Right password, but the account can't sign in (turned off, or declined): say why.
+            mentora_attempts_clear($pdo, 'signin', $subject);
             $error = mentora_account_status_message($user['status']);
             $showTrack = in_array($user['status'], ['pending', 'approved'], true);
-        } elseif (!$user || !$passwordOk) {
-            $error = 'The username, email or password you entered is incorrect.';
         } else {
+            mentora_attempts_clear($pdo, 'signin', $subject);
             if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
                 $user['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
                 $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')

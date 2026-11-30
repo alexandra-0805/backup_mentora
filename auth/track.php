@@ -7,13 +7,14 @@
  *   active    the account is ready: sign in
  *   rejected / disabled  not approved / turned off
  * Linked from the sign-up waiting screen, the "already waiting" message and the sign-in page.
- * No name or other details are shown, and lookups are limited per visitor so emails can't be swept.
+ * No name or other details are shown, and lookups are limited per visitor so emails can't be swept. The limit is
+ * kept in the database (auth_attempts, by a hash of the visitor's IP), so clearing cookies doesn't reset it.
  */
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/account_invites.php';
 
 const MENTORA_TRACK_LOOKUPS = 8;       // per visitor...
-const MENTORA_TRACK_WINDOW = 600;      // ...every 10 minutes
+const MENTORA_TRACK_WINDOW_MINUTES = 10; // ...every 10 minutes
 
 mentora_session_start();
 $email = strtolower(trim(mentora_post_string('email')));
@@ -26,16 +27,14 @@ $codeError = '';   // wrong / expired confirmation code
 $result = null; // ['status', 'pathway', 'applied_at', 'link_sent_at', 'link_expires_at', 'link_valid']
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $lookups = array_filter((array) ($_SESSION['track_lookups'] ?? []), static fn($t) => is_int($t) && $t > time() - MENTORA_TRACK_WINDOW);
     if (!mentora_csrf_valid($_POST['csrf_token'] ?? null)) {
         $error = 'Your session expired. Please try again.';
-    } elseif (count($lookups) >= MENTORA_TRACK_LOOKUPS) {
+    } elseif (mentora_attempts_count($pdo, 'track', MENTORA_TRACK_WINDOW_MINUTES) >= MENTORA_TRACK_LOOKUPS) {
         $error = 'Too many checks in a short time. Please wait a few minutes and try again.';
     } elseif (($emailError = mentora_email_error($email)) !== null) {
         $error = $emailError;
     } else {
-        $lookups[] = time();
-        $_SESSION['track_lookups'] = array_values($lookups);
+        mentora_attempts_record($pdo, 'track', mentora_subject_hash($email));
         $query = $pdo->prepare(
             "SELECT u.id, u.first_name, u.last_name, u.pathway, u.status, u.created_at AS applied_at, u.email_verified_at,
                     (SELECT MAX(i.created_at) FROM account_invites i WHERE i.user_id = u.id) AS link_sent_at,
