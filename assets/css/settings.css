@@ -2684,7 +2684,7 @@ body.workspace-dark-mode .eod-total-row:not(.eod-grand-total) td {
     font-weight: 400;
 }
 
-/* Starting rules (includes/work_rules.php) on Tasks & deliverables and Clients: a box you can fold away */
+/* Starting rules (includes/work_rules.php) on Clients: a box you can fold away */
 .work-rules {
     background: var(--mentora-pale, #e4f2f0);
     border: 1px solid var(--workspace-line, #dbe8e6);

@@ -122,7 +122,7 @@ $assetBase = '../';
     </div>
 </div>
 <?= mentora_flash_html() ?>
-<?= mentora_work_rules(true) // Starting rules (includes/work_rules.php) ?>
+<?= mentora_work_rules() // Starting rules (includes/work_rules.php) ?>
 <div class="metric-grid">
     <div class="metric-card"><small>Active clients</small><strong><?= $active ?></strong><span>Of <?= count($clients) ?> clients</span></div>
     <div class="metric-card"><small>Open tasks</small><strong><?= array_sum(array_map('intval', array_column($clients, 'open_tasks'))) ?></strong><span>Not done yet</span></div>
