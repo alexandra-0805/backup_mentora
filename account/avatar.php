@@ -1,15 +1,5 @@
 <?php
 
-/**
- * Upload or remove the signed-in user's profile photo (Settings > Profile).
- * POST action=upload (file field "avatar") or action=remove, with the CSRF token.
- * Redirects back to the user's own Settings page with ?avatar=<status>#profile.
- *
- * The browser already crops/resizes the photo (includes/settings_panel.php); this file still
- * checks everything itself: real JPEG/PNG/WebP content, at most 2 MB, sensible dimensions.
- * Files get random names in uploads/avatars/ (scripts can't run there: see its .htaccess).
- */
-
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db.php';

@@ -1,15 +1,5 @@
 <?php
 
-/**
- * Automatic hours for interns and employees (includes/topbar_clock.php calls this): while a signed-in intern or
- * employee is clicking, typing or scrolling in Mentora, their open page posts here about every 30 seconds with how many clicks and keystrokes happened
- * (never what was typed). Each call marks the current minute as active (intern_activity; one row per minute, so
- * several tabs never count twice) and sets today's first and last activity as their time in / time out (attendance,
- * shown on admin Monitoring). Answers with their up-to-date hours (mentora_intern_hours_live) so the tracker
- * stays exact. Anyone who isn't an active intern or employee gets 204 and nothing is recorded; while their status is
- * Offline nothing is recorded either (paused), and signed out the request is refused (401).
- */
-
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db.php';
@@ -18,7 +8,7 @@ require_once __DIR__ . '/../includes/intern_hours.php';
 
 header('Cache-Control: no-store');
 
-$user = mentora_current_user();
+$user = mentora_current_user(); 
 if ($user === null) {
     http_response_code(401);
     exit;

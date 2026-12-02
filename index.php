@@ -3,7 +3,6 @@
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/includes/feedback.php';
 
-// "What people are saying": overall rating + the 4 newest reviews. Posting happens on feedback.php.
 $feedbackSummary = mentora_feedback_summary($pdo);
 $homeReviews = mentora_feedback_list($pdo, 4);
 
