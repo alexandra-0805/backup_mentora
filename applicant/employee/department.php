@@ -1,5 +1,6 @@
 <?php
-// The employee's department (users.department_id, set by HR), colleagues and latest feedback from reviews.
+// The employee's department (users.department_id, set by HR), its agent (or their own supervising agent;
+// mentora_person_agents() in includes/workflow.php), colleagues and latest feedback from reviews.
 $pathway = 'employee';
 $pageTitle = 'Assigned department';
 $activePage = 'department.php';
@@ -21,6 +22,7 @@ if (!empty($person['department_id'])) {
     $query->execute([$person['department_id'], $userId]);
     $colleagues = $query->fetchAll();
 }
+$agents = $person ? mentora_person_agents($pdo, $person) : [];
 // Latest written feedback: a reviewed report note or the latest published evaluation's next steps.
 $feedback = null;
 if ($userId > 0) {
@@ -59,6 +61,20 @@ if ($userId > 0) {
         </div>
         <div><small>Role</small><br><strong><?= mentora_h(($person['desired_role'] ?? '') !== '' ? $person['desired_role'] : 'Employee VA') ?></strong></div>
     </div>
+</section>
+<section class="pathway-card">
+    <h3>Your agent</h3>
+    <?php if (!$agents): ?>
+        <p><?= $department ? 'No agent is listed for this department yet. HR will let you know who you report to.' : 'Your agent will appear once you’re assigned.' ?></p>
+    <?php endif; ?>
+    <?php foreach ($agents as $agent): $agentName = trim($agent['first_name'] . ' ' . $agent['last_name']); ?>
+        <div class="person-row"><?= mentora_avatar(mentora_avatar_url($agent['avatar_path'] ?? null, '../../'), mb_strtoupper(mb_substr($agent['first_name'], 0, 1) . mb_substr($agent['last_name'], 0, 1)), $agentName) ?><div>
+                <strong><?= mentora_h($agentName) ?></strong><br><small><?= mentora_h($agent['email']) ?></small>
+            </div>
+            <a class="admin-btn" href="../../account/messages.php?to=<?= (int) $agent['id'] ?>">Message <?= mentora_h($agent['first_name']) ?></a>
+        </div>
+    <?php endforeach; ?>
+    <?php if ($agents): ?><p>Your agent can review your end-of-day reports and help with your work.</p><?php endif; ?>
 </section>
 <div class="admin-grid">
     <section class="pathway-card">

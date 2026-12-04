@@ -54,4 +54,5 @@ foreach($progress['steps'] as $step):
 <li class="pending is-locked" title="Opens when you reach Training">End-of-day reports open when you reach Training</li>
 <?php endif; ?>
 </ul></section></div>
+<?php mentora_render_connection_card($pdo,(int)$currentUser['id'],'employee',$lockedPages??[]); ?>
 <?php require __DIR__.'/../../includes/applicant_footer.php'; ?>

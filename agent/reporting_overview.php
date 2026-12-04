@@ -84,7 +84,7 @@ ksort($teams);
 <section class="admin-panel data-panel" id="review">
     <h2>Reports to review <span class="badge <?= $waiting ? 'warn' : '' ?>"><?= count($waiting) ?></span></h2>
     <p class="panel-subtitle">Approve to add the hours to the intern’s record, or return with a note so they can fix it.</p>
-    <?php mentora_render_review_table($waiting, 'agent-review', 'All caught up. New reports from interns will appear here.'); ?>
+    <?php mentora_render_review_table($waiting, 'agent-review', 'All caught up. New reports from interns and your team will appear here.'); ?>
 </section>
 <div class="admin-grid" style="margin-top:16px">
     <section class="admin-panel">

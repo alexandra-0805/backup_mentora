@@ -265,6 +265,22 @@ $statusBadge = [
                             ? 'Submitted ' . date('d M Y', strtotime($user['applied_at']))
                             : 'Not submitted' ?></strong>
                     </div>
+                    <?php // Connected by department (mentora_person_agents()): their own agent, or else their department's.
+                    $plannedName = null;
+                    if (empty($user['department_name']) && !empty($user['planned_department_id'])) {
+                        $planned = $pdo->prepare('SELECT name FROM departments WHERE id = ?');
+                        $planned->execute([(int) $user['planned_department_id']]);
+                        $plannedName = $planned->fetchColumn() ?: null;
+                    }
+                    $personAgents = mentora_person_agents($pdo, $user); ?>
+                    <div class="notice-row">
+                        <span>Department</span><strong><?= mentora_h($user['department_name'] ?? ($plannedName !== null ? $plannedName . ' (joining)' : 'Not assigned')) ?></strong>
+                    </div>
+                    <div class="notice-row">
+                        <span>Agent</span><strong><?= $personAgents
+                            ? implode(', ', array_map(static fn(array $a): string => '<a class="person-link" href="user_edit.php?id=' . (int) $a['id'] . '">' . mentora_h($a['first_name'] . ' ' . $a['last_name']) . '</a>', $personAgents))
+                            : 'No agent yet' ?></strong>
+                    </div>
                     <?php if ($user['school']): ?>
                     <div class="notice-row">
                         <span>School</span><strong><?= mentora_h($user['school']) ?></strong>
@@ -290,6 +306,20 @@ $statusBadge = [
                     <p><a class="admin-btn" href="../agent/edit_intern.php?id=<?= (int) $user['id'] ?>">Open training record</a>
                     </p>
                     <?php endif; ?>
+                <?php elseif ($user['role'] === 'agent'):
+                    // Their team: the people they supervise plus everyone in (or joining) their department.
+                    $team = mentora_workspace_people($pdo, 'all', (int) $user['id']); ?>
+                    <h2 style="margin-top:18px">Team (<?= count($team) ?>)</h2>
+                    <p class="panel-subtitle"><?= $user['department_id']
+                        ? 'Everyone in ' . mentora_h($user['department_name']) . ', plus anyone picked for them by hand.'
+                        : 'No department yet: only people picked for them by hand. Choose a department above to connect their team.' ?></p>
+                    <?php if (!$team): ?><p class="panel-subtitle">No one on their team yet.</p><?php endif; ?>
+                    <?php foreach ($team as $member): ?>
+                        <div class="notice-row">
+                            <span><a class="person-link" href="user_edit.php?id=<?= (int) $member['id'] ?>"><?= mentora_h($member['name']) ?></a><br><small><?= mentora_h(mentora_pathway_label($member['pathway']) . ' · ' . ($member['team'] ?? 'Not assigned')) ?></small></span>
+                            <strong><?= (int) $member['completed'] ?>/<?= (int) $member['total'] ?> modules</strong>
+                        </div>
+                    <?php endforeach; ?>
                 <?php endif; ?>
             </section>
     </div>

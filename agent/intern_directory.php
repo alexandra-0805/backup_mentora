@@ -1,5 +1,6 @@
 <?php
-// Active interns with their team, agent and training (agents and HR). ?scope=mine shows only your interns.
+// Active interns with their team, agent and training (agents and HR). ?scope=mine: your team, the interns and
+// employees you supervise or who are in your department (mentora_agent_team_sql() in includes/workflow.php).
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/workflow.php';
 $pageTitle = 'Team / Interns';
@@ -8,7 +9,7 @@ require __DIR__ . '/../includes/agent_layout.php';
 
 $meId = (int) ($_SESSION['user']['id'] ?? 0);
 $mine = ($_GET['scope'] ?? '') === 'mine';
-$interns = mentora_workspace_people($pdo, 'internship', $mine ? $meId : null);
+$interns = $mine ? mentora_workspace_people($pdo, 'all', $meId) : mentora_workspace_people($pdo);
 $count = static fn(string $status): int => count(array_filter($interns, static fn($i) => $i['training_status'] === $status));
 ?>
 <div class="admin-heading">
@@ -21,11 +22,11 @@ $count = static fn(string $status): int => count(array_filter($interns, static f
     </div>
 </div>
 <?= mentora_flash_html() ?>
-<div class="application-tabs"><a href="intern_directory.php"<?= $mine ? '' : ' aria-current="page"' ?>>All interns</a><a href="intern_directory.php?scope=mine"<?= $mine ? ' aria-current="page"' : '' ?>>My interns</a>
+<div class="application-tabs"><a href="intern_directory.php"<?= $mine ? '' : ' aria-current="page"' ?>>All interns</a><a href="intern_directory.php?scope=mine"<?= $mine ? ' aria-current="page"' : '' ?>>My team</a>
 </div>
 <div class="metric-grid">
     <div class="metric-card">
-        <small><?= $mine ? 'My interns' : 'Total interns' ?></small><strong><?= count($interns) ?></strong><span>Current cohort</span>
+        <small><?= $mine ? 'My team' : 'Total interns' ?></small><strong><?= count($interns) ?></strong><span><?= $mine ? 'Supervised by you or in your department' : 'Current cohort' ?></span>
     </div>
     <div class="metric-card">
         <small>In training</small><strong><?= $count('in_training') + $count('not_started') ?></strong><span>Across learning tracks</span>
@@ -66,9 +67,9 @@ $count = static fn(string $status): int => count(array_filter($interns, static f
         </thead>
         <tbody>
         <?php foreach ($interns as $intern): [$badgeClass, $badgeText] = MENTORA_TRAINING_STATUS[$intern['training_status']] ?? ['info', $intern['training_status']]; ?>
-            <tr data-status="<?= $intern['training_status'] ?>" data-team="<?= mentora_h(mb_strtolower($intern['department_name'] ?? 'none')) ?>">
-                <td><?= mentora_h($intern['name']) ?><br><small><?= mentora_h($intern['user_code'] . ' · ' . $intern['email']) ?></small></td>
-                <td><?= mentora_h($intern['department_name'] ?? 'Not assigned') ?><br><small><?= mentora_h($intern['agent_name'] ?? 'No agent yet') ?></small>
+            <tr data-status="<?= $intern['training_status'] ?>" data-team="<?= mentora_h(mb_strtolower($intern['department_name'] ?? $intern['planned_department_name'] ?? 'none')) ?>">
+                <td><?= mentora_h($intern['name']) ?><?= $intern['pathway'] === 'internship' ? '' : ' <span class="badge info">Employee</span>' ?><br><small><?= mentora_h($intern['user_code'] . ' · ' . $intern['email']) ?></small></td>
+                <td><?= mentora_h($intern['team'] ?? 'Not assigned') ?><br><small><?= mentora_h($intern['agent_name'] ?? 'No agent yet') ?></small>
                 </td>
                 <td><span class="progress"><i style="width:<?= $intern['percent'] ?>%"></i></span> <?= $intern['completed'] ?>/<?= $intern['total'] ?></td>
                 <?php $socialPercent = (int) round((int) $intern['social_added'] / 7 * 100); ?>
@@ -79,14 +80,14 @@ $count = static fn(string $status): int => count(array_filter($interns, static f
                     ? '<br><small>' . (int) $intern['reports_waiting'] . ' report(s) to review</small>'
                     : '' ?></td>
                 <td><?= date('d M Y', strtotime($intern['created_at'])) ?></td>
-                <td class="row-actions"><a class="admin-btn"
-                    href="edit_intern.php?id=<?= (int) $intern['id'] ?>">Edit</a> <a class="admin-btn" href="../account/messages.php?to=<?= (int) $intern['id'] ?>">Message</a>
+                <td class="row-actions"><?php if ($intern['pathway'] === 'internship'): // employees are edited by HR ?><a class="admin-btn"
+                    href="edit_intern.php?id=<?= (int) $intern['id'] ?>">Edit</a> <?php endif; ?><a class="admin-btn" href="../account/messages.php?to=<?= (int) $intern['id'] ?>">Message</a>
                 </td>
             </tr>
         <?php endforeach; ?>
     </tbody></table>
-    <div class="table-note">Showing <span data-filter-count="intern-table"><?= count($interns) ?></span> intern(s).<?= $mine && !$interns
-        ? ' No interns are assigned to you yet; HR or an agent can assign them in Edit intern.'
+    <div class="table-note">Showing <span data-filter-count="intern-table"><?= count($interns) ?></span> <?= $mine ? 'person(s)' : 'intern(s)' ?>.<?= $mine && !$interns
+        ? ' No one is on your team yet. Your team is the interns you supervise (set in Edit intern) and the interns and employees in your department.'
         : '' ?></div>
 </section>
 <?php require __DIR__ . '/../includes/admin_footer.php'; ?>

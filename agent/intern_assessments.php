@@ -55,7 +55,7 @@ $average = $assessed ? round(array_sum(array_map(static fn($r) => (int) $r['ai']
 </div>
 <?= mentora_flash_html() ?>
 <div class="metric-grid">
-    <div class="metric-card"><small>Interns</small><strong><?= count($rows) ?></strong><span><?= $mine ? 'Assigned to you' : 'All active interns' ?></span></div>
+    <div class="metric-card"><small>Interns</small><strong><?= count($rows) ?></strong><span><?= $mine ? 'Supervised by you or in your department' : 'All active interns' ?></span></div>
     <div class="metric-card"><small>Assessed</small><strong><?= count($assessed) ?></strong><span>Finished training or re-run</span></div>
     <div class="metric-card"><small>Ready to employ</small><strong><?= $ready ?></strong><span>Training done · score ≥ <?= MENTORA_READY_SCORE ?></span></div>
     <div class="metric-card"><small>Average score</small><strong><?= $average !== null ? $average : '—' ?></strong><span>Out of 100</span></div>
@@ -77,7 +77,7 @@ $average = $assessed ? round(array_sum(array_map(static fn($r) => (int) $r['ai']
     <table class="admin-table" id="ranking-table">
         <thead><tr><th>Rank</th><th>Intern</th><th>Training</th><th>Quiz avg.</th><th>Hours</th><th>Assessment</th><th>Action</th></tr></thead>
         <tbody>
-        <?php if (!$rows): ?><tr><td colspan="7" class="table-note">No active interns<?= $mine ? ' assigned to you' : '' ?> yet.</td></tr><?php endif; ?>
+        <?php if (!$rows): ?><tr><td colspan="7" class="table-note">No active interns<?= $mine ? ' on your team' : '' ?> yet.</td></tr><?php endif; ?>
         <?php foreach ($rows as $row): $ai = $row['ai']; $m = $ai['metrics'] ?? []; ?>
             <tr id="i<?= (int) $row['id'] ?>" data-tier="<?= $ai ? mentora_h(mb_strtolower($ai['tier'])) : 'none' ?>">
                 <td><?= $row['rank'] ? '#' . $row['rank'] : '—' ?></td>

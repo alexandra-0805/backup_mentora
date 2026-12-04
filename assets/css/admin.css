@@ -1491,6 +1491,17 @@ body.workspace-dark-mode .data-pager-btn:hover:not(:disabled) {
     color: var(--mentora-teal);
 }
 
+/* A person's name that opens their record (HR Edit user: agent, team): plain text until hovered. */
+a.person-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+a.person-link:hover {
+    color: var(--mentora-teal);
+    text-decoration: underline;
+}
+
 /* Notification / message panel links. */
 .message-toast-all:hover,
 .notification-panel-header a:hover,

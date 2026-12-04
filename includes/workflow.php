@@ -157,7 +157,10 @@ function mentora_notify_roles(PDO $pdo, array $roles, string $title, string $bod
     }
 }
 
-/** Who reviews a person's work: their supervising agent if set, otherwise every agent (interns) or HR (employees). */
+/**
+ * Who reviews a person's work: their supervising agent if set; otherwise the agents of their department (or the one
+ * they're joining); otherwise every agent (interns) or HR (employees).
+ */
 function mentora_notify_reviewers(PDO $pdo, array $person, string $title, string $body): void
 {
     $isIntern = mentora_pathway_folder((string) $person['pathway']) === 'intern';
@@ -166,11 +169,74 @@ function mentora_notify_reviewers(PDO $pdo, array $person, string $title, string
         mentora_notify($pdo, $agentId, $title, $body, 'agent/reporting_overview.php');
         return;
     }
+    $departmentAgents = mentora_person_agents($pdo, $person);
+    if ($departmentAgents) {
+        foreach ($departmentAgents as $agent) {
+            mentora_notify($pdo, (int) $agent['id'], $title, $body, 'agent/reporting_overview.php');
+        }
+        return;
+    }
     if ($isIntern) {
         mentora_notify_roles($pdo, ['agent'], $title, $body, 'agent/reporting_overview.php');
     } else {
         mentora_notify_roles($pdo, ['admin'], $title, $body, 'admin/monitoring.php#reports');
     }
+}
+
+/* ---------- An agent's team ----------
+ * Agents and applicants are connected two ways:
+ *   - by hand: the person's supervising agent (users.agent_id, set in Edit intern / Edit user or by a recruitment link);
+ *   - by department: everyone in the agent's department (users.department_id), or accepted for it and joining
+ *     later (applications.planned_department_id, set when HR accepts an employee).
+ * "My team" on the agent pages, the reports an agent can review, and who is notified all use this. */
+
+/** The agent's department, or null. */
+function mentora_agent_department(PDO $pdo, int $agentId): ?int
+{
+    $query = $pdo->prepare('SELECT department_id FROM users WHERE id = ?');
+    $query->execute([$agentId]);
+
+    return (int) $query->fetchColumn() ?: null;
+}
+
+/** SQL: true when the person $alias belongs to the agent's team. Pass mentora_agent_team_params() for its 3 marks. */
+function mentora_agent_team_sql(string $alias = 'u'): string
+{
+    return "($alias.agent_id = ? OR $alias.department_id = ?
+        OR EXISTS (SELECT 1 FROM applications tp WHERE tp.user_id = $alias.id AND tp.planned_department_id = ?))";
+}
+
+function mentora_agent_team_params(PDO $pdo, int $agentId): array
+{
+    $department = mentora_agent_department($pdo, $agentId); // null matches nobody (SQL "= NULL")
+
+    return [$agentId, $department, $department];
+}
+
+/** Is this person on the agent's team? */
+function mentora_in_agent_team(PDO $pdo, int $agentId, int $userId): bool
+{
+    $query = $pdo->prepare('SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND ' . mentora_agent_team_sql() . ')');
+    $query->execute([$userId, ...mentora_agent_team_params($pdo, $agentId)]);
+
+    return (bool) $query->fetchColumn();
+}
+
+/**
+ * The agents a person reports to: their supervising agent first, then the agents of their department
+ * (or the department they're joining). Each: id, first_name, last_name, email, avatar_path, department_name.
+ */
+function mentora_person_agents(PDO $pdo, array $person): array
+{
+    $department = (int) ($person['department_id'] ?? 0) ?: ((int) ($person['planned_department_id'] ?? 0) ?: null);
+    $query = $pdo->prepare("SELECT ag.id, ag.first_name, ag.last_name, ag.email, ag.avatar_path, d.name AS department_name
+        FROM users ag LEFT JOIN departments d ON d.id = ag.department_id
+        WHERE ag.role = 'agent' AND ag.status = 'active' AND (ag.id = ? OR ag.department_id = ?)
+        ORDER BY ag.id = ? DESC, ag.first_name, ag.last_name");
+    $agentId = (int) ($person['agent_id'] ?? 0);
+    $query->execute([$agentId, $department, $agentId]);
+
+    return $query->fetchAll();
 }
 
 /* ---------- People ---------- */
@@ -197,7 +263,10 @@ function mentora_person(PDO $pdo, int $userId): ?array
 
 /**
  * Active interns / employees with their team, agent, training and hours, for agent and admin lists.
- * $pathway: 'internship', 'employee_va' or 'all'; $agentId limits it to one agent's interns.
+ * $pathway: 'internship', 'employee_va' or 'all'; $agentId limits it to one agent's team (mentora_agent_team_sql():
+ * the people they supervise and everyone in their department).
+ * Extra keys: planned_department_name (accepted for it, joining later) and team (the department, or the planned one
+ * marked "joining").
  */
 function mentora_workspace_people(PDO $pdo, string $pathway = 'internship', ?int $agentId = null): array
 {
@@ -208,12 +277,17 @@ function mentora_workspace_people(PDO $pdo, string $pathway = 'internship', ?int
         $params[] = $pathway;
     }
     if ($agentId !== null) {
-        $where[] = 'u.agent_id = ?';
-        $params[] = $agentId;
+        $where[] = mentora_agent_team_sql();
+        array_push($params, ...mentora_agent_team_params($pdo, $agentId));
     }
     $query = $pdo->prepare(
         "SELECT u.id, u.user_code, u.first_name, u.last_name, u.email, u.pathway, u.created_at, u.department_id, u.agent_id,
-                d.name AS department_name, CONCAT(ag.first_name, ' ', ag.last_name) AS agent_name,
+                d.name AS department_name,
+                COALESCE(CONCAT(ag.first_name, ' ', ag.last_name), -- their supervising agent, or else their department's
+                    (SELECT CONCAT(da.first_name, ' ', da.last_name) FROM users da
+                     WHERE da.role = 'agent' AND da.status = 'active' AND da.department_id = COALESCE(u.department_id, a.planned_department_id)
+                     ORDER BY da.first_name, da.last_name LIMIT 1)) AS agent_name,
+                a.planned_department_id, pd.name AS planned_department_name,
                 COALESCE(t.modules_completed, 0) AS completed, t.modules_total, COALESCE(t.hours_logged, 0) AS hours_logged,
                 COALESCE(t.status, 'not_started') AS training_status, t.notes,
                 a.required_hours, a.school, a.course,
@@ -225,12 +299,15 @@ function mentora_workspace_people(PDO $pdo, string $pathway = 'internship', ?int
          LEFT JOIN training_records t ON t.user_id = u.id
          LEFT JOIN social_profiles s ON s.user_id = u.id
          LEFT JOIN applications a ON a.id = (SELECT MAX(id) FROM applications WHERE user_id = u.id)
+         LEFT JOIN departments pd ON pd.id = a.planned_department_id
          WHERE " . implode(' AND ', $where) . '
          ORDER BY u.first_name, u.last_name'
     );
     $query->execute($params);
     $people = $query->fetchAll();
     foreach ($people as &$person) {
+        $person['team'] = $person['department_name']
+            ?? ($person['planned_department_name'] !== null ? $person['planned_department_name'] . ' (joining)' : null);
         $person['total'] = count(mentora_training_modules($person['pathway']));
         $person['percent'] = (int) round(min($person['completed'], $person['total']) / $person['total'] * 100);
         $person['name'] = trim($person['first_name'] . ' ' . $person['last_name']);
@@ -335,10 +412,11 @@ function mentora_review_report(PDO $pdo, int $reportId, array $reviewer, string 
         return [false, 'That report was already reviewed.'];
     }
     // Who may review it: HR admins any report; agents the same reports their Reporting overview lists
-    // (mentora_reports_waiting): interns' reports, and reports of people they supervise. Employees' reports are HR's.
+    // (mentora_reports_waiting): interns' reports, and reports of their team (people they supervise or in their
+    // department). Other employees' reports are HR's.
     if (($reviewer['role'] ?? '') !== 'admin'
         && !(($reviewer['role'] ?? '') === 'agent'
-            && ($report['pathway'] === 'internship' || (int) $report['agent_id'] === (int) $reviewer['id']))) {
+            && ($report['pathway'] === 'internship' || mentora_in_agent_team($pdo, (int) $reviewer['id'], (int) $report['user_id'])))) {
         return [false, 'Only HR can review this report.'];
     }
     $approved = $decision === 'approve';
@@ -359,14 +437,14 @@ function mentora_review_report(PDO $pdo, int $reportId, array $reviewer, string 
     return [true, ($approved ? 'Approved ' : 'Returned ') . trim($report['first_name'] . ' ' . $report['last_name']) . '’s report for ' . $day . '.'];
 }
 
-/** Reports waiting for review (oldest first), optionally only interns or one agent's people. */
+/** Reports waiting for review (oldest first), optionally only interns, plus one agent's team (mentora_agent_team_sql()). */
 function mentora_reports_waiting(PDO $pdo, ?string $pathway = null, ?int $agentId = null): array
 {
     $where = ["r.status = 'submitted'", "u.status = 'active'"];
     $params = [];
     if ($pathway !== null && $agentId !== null) {
-        $where[] = '(u.pathway = ? OR u.agent_id = ?)';
-        array_push($params, $pathway, $agentId);
+        $where[] = '(u.pathway = ? OR ' . mentora_agent_team_sql() . ')';
+        array_push($params, $pathway, ...mentora_agent_team_params($pdo, $agentId));
     } elseif ($pathway !== null) {
         $where[] = 'u.pathway = ?';
         $params[] = $pathway;

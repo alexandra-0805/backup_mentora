@@ -59,6 +59,8 @@ $count = static fn(string $state): int => count(array_filter($rows, static fn(ar
 $totalRendered = array_sum(array_column($rows, 'rendered_seconds'));
 $missing = array_sum(array_map('intval', array_column($rows, 'missing_timeouts')));
 $recordLink = ($workspace === 'agent' ? '' : '../agent/') . 'edit_intern.php?id=';
+// "My team" filter: interns you supervise or who are in your department (mentora_agent_team_sql()).
+$myTeamIds = array_flip(array_map('intval', array_column(mentora_workspace_people($pdo, 'internship', (int) $me['id']), 'id')));
 
 /** Today's status text, the same as the page's script shows. */
 $todayText = static function (array $r): array {
@@ -105,7 +107,7 @@ $todayText = static function (array $r): array {
         <?php if ($isAgent): ?>
             <select data-filter="supervisor" aria-label="Supervising agent">
                 <option value="all">All interns</option>
-                <option value="mine">My interns</option>
+                <option value="mine">My team</option>
             </select>
         <?php endif; ?>
         <select data-filter="state" aria-label="Today">
@@ -137,7 +139,7 @@ $todayText = static function (array $r): array {
             <?php endif; ?>
             <?php foreach ($rows as $r): [$today, $todayBadge] = $todayText($r); ?>
                 <tr data-id="<?= (int) $r['id'] ?>" data-state="<?= mentora_h($r['state']) ?>"
-                    data-supervisor="<?= (int) $r['agent_id'] === (int) $me['id'] ? 'mine' : 'other' ?>"
+                    data-supervisor="<?= isset($myTeamIds[(int) $r['id']]) ? 'mine' : 'other' ?>"
                     data-live="<?= mentora_h(json_encode(mentora_intern_hours_live($r))) ?>">
                     <td><?= mentora_h($r['name']) ?><br><small><?= mentora_h(trim(($r['user_code'] ?? '') . ($r['school'] ? ' · ' . $r['school'] : ''), ' ·')) ?></small></td>
                     <td><?= mentora_h($r['department_name'] ?? 'Not assigned') ?><br><small><?= mentora_h($r['agent_name'] ?? 'No agent') ?></small></td>

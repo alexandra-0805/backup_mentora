@@ -52,16 +52,23 @@ $departments = $pdo->query("SELECT d.id,
         COUNT(u.id) AS people,
         SUM(u.role = 'agent') AS agents,
         SUM(u.role = 'applicant' AND u.pathway = 'internship') AS interns,
-        SUM(u.role = 'applicant' AND u.pathway = 'employee_va') AS employees
+        SUM(u.role = 'applicant' AND u.pathway = 'employee_va') AS employees,
+        -- Its agents: they see everyone in the department on their pages (mentora_agent_team_sql()).
+        GROUP_CONCAT(CASE WHEN u.role = 'agent' THEN CONCAT(u.first_name, ' ', u.last_name) END ORDER BY u.first_name SEPARATOR ', ') AS agent_names,
+        -- Accepted by HR for this department, joining at their Department step (applications.planned_department_id).
+        (SELECT COUNT(*) FROM applications pa JOIN users pu ON pu.id = pa.user_id AND pu.status = 'active' AND pu.department_id IS NULL
+         WHERE pa.planned_department_id = d.id) AS joining
     FROM departments d
     LEFT JOIN users u ON u.department_id = d.id AND u.status = 'active'
     GROUP BY d.id
     ORDER BY d.name")
     ->fetchAll();
-$unassigned = $pdo->query("SELECT id, first_name, last_name, role, pathway
-    FROM users
-    WHERE department_id IS NULL AND status = 'active' AND role <> 'admin'
-    ORDER BY first_name")
+$unassigned = $pdo->query("SELECT u.id, u.first_name, u.last_name, u.role, u.pathway, pd.name AS joining
+    FROM users u
+    LEFT JOIN applications a ON a.id = (SELECT MAX(id) FROM applications WHERE user_id = u.id)
+    LEFT JOIN departments pd ON pd.id = a.planned_department_id
+    WHERE u.department_id IS NULL AND u.status = 'active' AND u.role <> 'admin'
+    ORDER BY u.first_name")
     ->fetchAll();
 // Reopen the form after "Save & add another" (?add=1) or after an error (?add=1 / ?edit=ID).
 $reopen = isset($_GET['add']) ? 'add' : ((int) ($_GET['edit'] ?? 0) > 0 ? 'edit-' . (int) $_GET['edit'] : '');
@@ -103,6 +110,7 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
                 <th>Department</th>
                 <th>Description</th>
                 <th>People assigned</th>
+                <th>Agents</th>
                 <th>Lacking skills</th>
                 <th>Actions</th>
             </tr>
@@ -110,8 +118,13 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
         <tbody>
     <?php foreach ($departments as $department): $skills = $skillMap[(int) $department['id']] ?? ['required' => [], 'lacking' => []]; ?>
         <tr><td><?= mentora_h($department['name']) ?></td><td><?= mentora_h($department['description']) ?></td>
-            <td><?= (int) $department['people'] ?><br><small><?= (int) $department['employees'] ?> employees · <?= (int) $department['interns'] ?> interns · <?= (int) $department['agents'] ?> agents</small>
+            <td><?= (int) $department['people'] ?><br><small><?= (int) $department['employees'] ?> employees · <?= (int) $department['interns'] ?> interns · <?= (int) $department['agents'] ?> agents<?= (int) $department['joining']
+                ? ' · ' . (int) $department['joining'] . ' joining'
+                : '' ?></small>
             </td>
+            <td><?= $department['agent_names'] !== null
+                ? mentora_h($department['agent_names'])
+                : '<small class="panel-subtitle">No agent yet</small>' ?></td>
             <td><?= $skills['required']
                 ? mentora_skill_chips($skills['lacking'], $skills['lacking'], 'No gaps') . '<br><small>' . count($skills['required']) . ' required skills</small>'
                 : '<small class="panel-subtitle">Add required skills to find gaps</small>' ?></td>
@@ -139,7 +152,7 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
     <?php if (!$unassigned): ?><p class="panel-subtitle">Everyone has a department.</p><?php endif; ?>
     <?php foreach (array_slice($unassigned, 0, 8) as $person): ?>
         <div class="list-row">
-            <span><?= mentora_h($person['first_name'] . ' ' . $person['last_name']) ?><br><small><?= $person['role'] === 'agent' ? 'Agent' : mentora_pathway_label($person['pathway']) ?></small></span><a class="admin-btn" href="user_edit.php?id=<?= (int) $person['id'] ?>">Assign</a>
+            <span><?= mentora_h($person['first_name'] . ' ' . $person['last_name']) ?><br><small><?= $person['role'] === 'agent' ? 'Agent · add a department to connect their team' : mentora_pathway_label($person['pathway']) . ($person['joining'] !== null ? ' · joining ' . mentora_h($person['joining']) : '') ?></small></span><a class="admin-btn" href="user_edit.php?id=<?= (int) $person['id'] ?>">Assign</a>
         </div>
     <?php endforeach; ?>
 </section>

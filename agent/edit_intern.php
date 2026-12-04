@@ -166,7 +166,7 @@ $intern = $findIntern($pdo, $id);
                 <tr>
                     <td><?= mentora_h($row['name']) ?><br><small><?= mentora_h($row['email']) ?></small>
                     </td>
-                    <td><?= mentora_h($row['department_name'] ?? '') ?: '—' ?></td>
+                    <td><?= mentora_h($row['team'] ?? '') ?: '—' ?><?= $row['agent_name'] ? '<br><small>' . mentora_h($row['agent_name']) . '</small>' : '' ?></td>
                     <td><?= $row['completed'] ?>/<?= $row['total'] ?></td>
                     <td><a class="admin-btn primary" href="edit_intern.php?id=<?= (int) $row['id'] ?>">Edit</a>
                     </td>
@@ -227,6 +227,9 @@ $intern = $findIntern($pdo, $id);
                             <?php foreach (mentora_active_agents($pdo) as $agent): ?>
                             <option value="<?= (int) $agent['id'] ?>"<?= (int) $intern['agent_id'] === (int) $agent['id'] ? ' selected' : '' ?>><?= mentora_h($agent['first_name'] . ' ' . $agent['last_name']) ?></option>
                             <?php endforeach; ?></select>
+                        <?php // Not picked by hand: their team's agents supervise them (mentora_person_agents()).
+                        $teamAgents = empty($intern['agent_id']) ? mentora_person_agents($pdo, $intern) : [];
+                        if ($teamAgents): ?><small>No one picked, so their team’s agent supervises them: <?= mentora_h(implode(', ', array_map(static fn(array $a): string => $a['first_name'] . ' ' . $a['last_name'], $teamAgents))) ?>.</small><?php endif; ?>
                     </div>
                     <div class="field">
                         <label for="training_status">Training status *</label><select id="training_status" name="training_status">

@@ -41,6 +41,7 @@ $progress = mentora_hiring_progress($pdo, $currentUser, 'intern');
     <?php endforeach; ?>
   </ul>
 </section>
+<?php mentora_render_connection_card($pdo, (int) $currentUser['id'], 'intern', $lockedPages ?? []); ?>
 <div class="admin-grid">
   <section class="pathway-card">
     <h3>Intern application summary</h3>

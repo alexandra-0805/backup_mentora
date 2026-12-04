@@ -1,5 +1,6 @@
 <?php
-// The intern's team (users.department_id) and supervising agent (users.agent_id), both set by HR or an agent.
+// The intern's team (users.department_id) and agent: their supervising agent (users.agent_id, set by HR or an agent),
+// or else the agent of their team's department (mentora_person_agents() in includes/workflow.php).
 $pathway = 'intern';
 $pageTitle = 'Assigned team & agent';
 $activePage = 'team-agent.php';
@@ -21,12 +22,7 @@ if (!empty($person['department_id'])) {
     $query->execute([$person['department_id'], $userId]);
     $teammates = $query->fetchAll();
 }
-$agent = null;
-if (!empty($person['agent_id'])) {
-    $query = $pdo->prepare("SELECT id, first_name, last_name, email, avatar_path FROM users WHERE id = ? AND status = 'active'");
-    $query->execute([$person['agent_id']]);
-    $agent = $query->fetch() ?: null;
-}
+$agent = $person ? (mentora_person_agents($pdo, $person)[0] ?? null) : null;
 $role = ($person['desired_role'] ?? '') !== '' ? $person['desired_role'] : 'Virtual Assistant Intern';
 ?>
 <div class="admin-heading">
@@ -57,7 +53,7 @@ $role = ($person['desired_role'] ?? '') !== '' ? $person['desired_role'] : 'Virt
             </div>
             <p>Your agent approves your daily reports and hours and writes your evaluations.</p>
             <a class="admin-btn primary" href="../../account/messages.php?to=<?= (int) $agent['id'] ?>">Message <?= mentora_h($agent['first_name']) ?></a>
-            <span class="badge">Assigned</span>
+            <span class="badge"><?= (int) $agent['id'] === (int) ($person['agent_id'] ?? 0) ? 'Assigned' : mentora_h(($agent['department_name'] ?? 'Department') . ' agent') ?></span>
         <?php else: ?>
             <p>Assignment pending. Your agent’s details and contact will appear here.</p>
             <span class="badge warn">Awaiting assignment</span>

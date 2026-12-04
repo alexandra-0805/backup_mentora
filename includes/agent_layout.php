@@ -101,7 +101,7 @@ $navCounts = ['candidates.php' => (int) $candidateCountQuery->fetchColumn()];
 
     <link
         rel="stylesheet"
-        href="../assets/css/admin.css?v=17">
+        href="../assets/css/admin.css?v=18">
 
     <link
         rel="stylesheet"

@@ -270,3 +270,66 @@ function mentora_render_hiring_progress(array $progress, string $title): void
     </section>
     <?php
 }
+
+/**
+ * "Your department & agent" card on the applicant overview pages. Shows their department (or the one HR accepted
+ * them for, marked "joining"), how many people are in it, and their agents with a Message button: the agent picked
+ * for them, or else their department's agents (mentora_person_agents() in includes/workflow.php).
+ * $folder: 'intern' or 'employee'. $lockedPages: from includes/applicant_layout.php, to link the detail page only once it opens.
+ */
+function mentora_render_connection_card(PDO $pdo, int $userId, string $folder, array $lockedPages): void
+{
+    $person = $userId > 0 ? mentora_person($pdo, $userId) : null;
+    if ($person === null) {
+        return; // guest preview: nothing to connect yet
+    }
+    $departmentId = (int) ($person['department_id'] ?? 0) ?: ((int) ($person['planned_department_id'] ?? 0) ?: null);
+    $department = null;
+    $size = 0;
+    if ($departmentId !== null) {
+        $query = $pdo->prepare("SELECT d.name,
+                (SELECT COUNT(*) FROM users u WHERE u.department_id = d.id AND u.status = 'active' AND u.role <> 'admin') AS size
+            FROM departments d WHERE d.id = ?");
+        $query->execute([$departmentId]);
+        $department = $query->fetch() ?: null;
+        $size = (int) ($department['size'] ?? 0);
+    }
+    $joining = $department !== null && empty($person['department_id']);
+    $agents = mentora_person_agents($pdo, $person);
+    $isIntern = $folder === 'intern';
+    $detailPage = $isIntern ? 'team-agent.php' : 'department.php';
+    $e = static fn($value): string => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    ?>
+    <section class="pathway-card connection-card">
+        <h3>Your <?= $isIntern ? 'team' : 'department' ?> &amp; agent</h3>
+        <div class="notice-row">
+            <span><?= $isIntern ? 'Team' : 'Department' ?></span>
+            <strong><?php if ($department === null): ?>Not assigned yet<?php else: ?><?= $e($department['name']) ?><?= $joining ? ' (joining)' : '' ?><?php endif; ?></strong>
+        </div>
+        <?php if ($department !== null): ?>
+        <div class="notice-row">
+            <span>People there now</span><strong><?= $size ?></strong>
+        </div>
+        <?php endif; ?>
+        <?php foreach ($agents as $agent): $name = trim($agent['first_name'] . ' ' . $agent['last_name']); ?>
+        <div class="notice-row">
+            <span><?= (int) $agent['id'] === (int) ($person['agent_id'] ?? 0) ? 'Your agent' : $e(($agent['department_name'] ?? 'Department') . ' agent') ?><br><small><?= $e($name) ?></small></span>
+            <a class="admin-btn" href="../../account/messages.php?to=<?= (int) $agent['id'] ?>">Message <?= $e($agent['first_name']) ?></a>
+        </div>
+        <?php endforeach; ?>
+        <?php if (!$agents): ?>
+        <div class="notice-row"><span>Agent</span><strong>No agent yet</strong></div>
+        <?php endif; ?>
+        <p class="panel-subtitle"><?= match (true) {
+            $department === null => $isIntern
+                ? ($agents ? 'Your team is set after your evaluation.' : 'Your team and agent are set after your evaluation.') . ' You’ll get a notification.'
+                : 'HR picks your department when they accept you. You’ll get a notification.',
+            $joining => 'HR accepted you for this department. You join it at the Department step.',
+            default => $agents ? 'Your agent reviews your end-of-day reports and helps with your work.' : 'HR will let you know who your agent is.',
+        } ?></p>
+        <?php if (!isset($lockedPages[$detailPage]) && $department !== null && !$joining): ?>
+        <a class="admin-btn" href="<?= $detailPage ?>">See your <?= $isIntern ? 'team' : 'department' ?></a>
+        <?php endif; ?>
+    </section>
+    <?php
+}

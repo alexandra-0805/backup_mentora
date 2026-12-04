@@ -9,7 +9,7 @@ require __DIR__ . '/../includes/agent_layout.php';
 
 $meId = (int) ($_SESSION['user']['id'] ?? 0);
 $allInterns = mentora_workspace_people($pdo);
-$myInterns = array_values(array_filter($allInterns, static fn($i) => (int) $i['agent_id'] === $meId));
+$myInterns = mentora_workspace_people($pdo, 'internship', $meId); // your team: supervised by you or in your department
 $cohort = $myInterns ?: $allInterns;
 $inTraining = count(array_filter($cohort, static fn($i) => in_array($i['training_status'], ['in_training', 'not_started'], true)));
 $waiting = mentora_reports_waiting($pdo, 'internship', $meId);
@@ -51,7 +51,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 18 ? 'Good afternoon' : 'Good
 <?= mentora_flash_html() ?>
 <div class="metric-grid">
     <div class="metric-card">
-        <small><?= $myInterns ? 'My interns' : 'Intern cohort' ?></small><strong><?= count($cohort) ?></strong><span><?= $myInterns ? 'Assigned to you' : 'All active interns' ?></span>
+        <small><?= $myInterns ? 'My interns' : 'Intern cohort' ?></small><strong><?= count($cohort) ?></strong><span><?= $myInterns ? 'Supervised by you or in your department' : 'All active interns' ?></span>
     </div>
     <div class="metric-card"><small>In training</small><strong><?= $inTraining ?></strong><span><?= $checkedIn ?> checked in today</span></div>
     <div class="metric-card"><small>Evaluations to review</small><strong><?= $evaluationsOpen ?></strong><span>Pending or draft</span></div>
@@ -74,7 +74,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 18 ? 'Good afternoon' : 'Good
             <?php foreach (array_slice($ranking, 0, 6) as $intern): $ai = $intern['ai']; $ready = $ai && (int) $ai['ready'] === 1; ?>
                 <tr>
                     <td class="intern-rank"><?= $intern['rank'] ? '#' . (int) $intern['rank'] : '—' ?></td>
-                    <td><a href="edit_intern.php?id=<?= (int) $intern['id'] ?>"><?= mentora_h($intern['name']) ?></a><br><small><?= mentora_h($intern['department_name'] ?? 'No team yet') ?></small></td>
+                    <td><a href="edit_intern.php?id=<?= (int) $intern['id'] ?>"><?= mentora_h($intern['name']) ?></a><br><small><?= mentora_h($intern['team'] ?? 'No team yet') ?></small></td>
                     <td><?php if ($ai): ?>
                             <strong><?= (int) $ai['score'] ?></strong>/100<br><small><?= mentora_h($ai['tier']) ?></small>
                         <?php else: ?>
@@ -122,4 +122,49 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 18 ? 'Good afternoon' : 'Good
         <?php if (!$waiting && !$dueEvaluations && !$candidates && !$readyToReport): ?><p class="panel-subtitle">Nothing waiting. Nice work!</p><?php endif; ?>
     </section>
 </div>
+<?php
+// Your department and team: agents and applicants are connected by department (mentora_agent_team_sql()).
+$myTeam = mentora_workspace_people($pdo, 'all', $meId);
+$myDepartment = null;
+$departmentAgents = [];
+if ($myDepartmentId) {
+    $query = $pdo->prepare('SELECT name, description FROM departments WHERE id = ?');
+    $query->execute([$myDepartmentId]);
+    $myDepartment = $query->fetch() ?: null;
+    $query = $pdo->prepare("SELECT id, first_name, last_name FROM users
+        WHERE role = 'agent' AND status = 'active' AND department_id = ? AND id <> ? ORDER BY first_name, last_name");
+    $query->execute([$myDepartmentId, $meId]);
+    $departmentAgents = $query->fetchAll();
+}
+$teamEmployees = count(array_filter($myTeam, static fn(array $p): bool => $p['pathway'] === 'employee_va'));
+$teamJoining = count(array_filter($myTeam, static fn(array $p): bool => $p['department_name'] === null && $p['planned_department_name'] !== null));
+?>
+<section class="admin-panel" style="margin-top:16px">
+    <div class="panel-title-row">
+        <div>
+            <h2>Your department<?= $myDepartment ? ': ' . mentora_h($myDepartment['name']) : '' ?></h2>
+            <p class="panel-subtitle"><?= $myDepartment
+                ? 'You see everyone in this department, plus anyone picked for you by hand.'
+                : 'You’re not in a department yet. Ask HR to add you to one, so its interns and employees join your team.' ?></p>
+        </div>
+        <a class="admin-btn primary" href="intern_directory.php?scope=mine">Open my team</a>
+    </div>
+    <div class="notice-row">
+        <span>Your team</span><strong><?= count($myTeam) ?> <?= count($myTeam) === 1 ? 'person' : 'people' ?> · <?= count($myTeam) - $teamEmployees ?> intern(s) · <?= $teamEmployees ?> employee(s)<?= $teamJoining ? ' · ' . $teamJoining . ' joining' : '' ?></strong>
+    </div>
+    <?php if ($myDepartment): ?>
+    <div class="notice-row">
+        <span>Other agents here</span><strong><?= $departmentAgents
+            ? implode(', ', array_map(static fn(array $a): string => '<a class="person-link" href="../account/messages.php?to=' . (int) $a['id'] . '">' . mentora_h($a['first_name'] . ' ' . $a['last_name']) . '</a>', $departmentAgents))
+            : 'Just you' ?></strong>
+    </div>
+    <?php endif; ?>
+    <?php foreach (array_slice($myTeam, 0, 6) as $member): ?>
+        <div class="notice-row">
+            <span><?= mentora_h($member['name']) ?><br><small><?= mentora_h(mentora_pathway_label($member['pathway']) . ' · ' . ($member['team'] ?? 'Not assigned')) ?></small></span>
+            <strong><?= (int) $member['completed'] ?>/<?= (int) $member['total'] ?> modules</strong>
+        </div>
+    <?php endforeach; ?>
+    <?php if (count($myTeam) > 6): ?><p class="table-note">6 of <?= count($myTeam) ?>. <a href="intern_directory.php?scope=mine">See your whole team</a>.</p><?php endif; ?>
+</section>
 <?php require __DIR__ . '/../includes/admin_footer.php'; ?>
