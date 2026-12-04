@@ -199,20 +199,28 @@ function mentora_progress_blocked(array $progress, string $step, bool $afterStep
 
 /**
  * Workspace pages that open only at their step: page => [step, the step must be done].
- * The end-of-day report (reporting.php) isn't here: it's open every day, at every step.
+ * The end-of-day report (reporting.php) opens with training and stays open every day after that.
  */
 const MENTORA_PAGE_STEPS = [
     'intern' => [
         'training.php' => ['Core training', false],
+        'reporting.php' => ['Core training', false],
         'evaluation.php' => ['Evaluation', false],
         'team-agent.php' => ['Team assignment', false],
     ],
     'employee' => [
         'evaluation.php' => ['Evaluation', false],
         'training.php' => ['Training', false],
+        'reporting.php' => ['Training', false],
         'department.php' => ['Department', false],
     ],
 ];
+
+/** The step that opens the end-of-day report for this pathway folder (intern or employee). */
+function mentora_report_step(string $folder): string
+{
+    return MENTORA_PAGE_STEPS[$folder === 'intern' ? 'intern' : 'employee']['reporting.php'][0];
+}
 
 /** Why this workspace page is still locked, or null when it's open. */
 function mentora_page_locked(array $progress, string $folder, string $page): ?string

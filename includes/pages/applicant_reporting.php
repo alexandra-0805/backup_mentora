@@ -8,6 +8,8 @@
  *   - End-of-day report (includes/eod_report.php): date, day, time in, time out, hours worked, tasks completed,
  *     notes -> work_reports "submitted"; the supervising agent (interns) or HR (employees) is notified, approves or
  *     returns it (agent Reporting overview / admin Monitoring), and approved hours count as before.
+ *   - Closed until they reach training (interns: Core training, employees: Training); open every day after that
+ *     (MENTORA_PAGE_STEPS in includes/hiring_progress.php; the database checks it too, includes/step_rules.php).
  *   - A returned report can be corrected and sent again.
  *   - Their reports, oldest first, with a total after every 5 days (days and hours worked).
  */
@@ -16,6 +18,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../workflow.php';
 require_once __DIR__ . '/../eod_report.php';
+require_once __DIR__ . '/../hiring_progress.php';
 
 $folder = mentora_pathway_folder($pathway ?? 'intern'); // $pathway is set by applicant/{intern,employee}/reporting.php
 $self = 'applicant/' . $folder . '/reporting.php';
@@ -32,7 +35,9 @@ if (mentora_is_post()) {
     } elseif ($action === 'submit_report') {
         [$eod, $error] = mentora_eod_from_post($_POST); // includes/eod_report.php
         $date = $eod['date'];
-        // Open at every step: interns and employees send an end-of-day report for every day they work.
+        // Opens with training (interns: Core training, employees: Training), then stays open every day.
+        $ownFolder = mentora_pathway_folder((string) ($me['pathway'] ?? $folder)); // their real pathway, not the page's
+        $error ??= mentora_step_blocked($pdo, $userId, $ownFolder, mentora_report_step($ownFolder));
         if ($error === null) {
             $existing = $pdo->prepare('SELECT id, status FROM work_reports WHERE user_id = ? AND report_date = ? ORDER BY id DESC LIMIT 1');
             $existing->execute([$userId, $date]);

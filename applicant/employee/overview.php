@@ -42,6 +42,10 @@ foreach($progress['steps'] as $step):
   [$text,$href]=$next[$step['label']]; ?>
 <li class="pending<?= $step['state']==='current'?' is-current':'' ?>"><?php if($step['state']==='current'): ?><a href="<?= $href ?>"><?= htmlspecialchars($text) ?></a><?php else: ?><span title="Opens when you reach this step"><?= htmlspecialchars($text) ?></span><?php endif; ?></li>
 <?php endforeach; ?>
+<?php if(mentora_page_locked($progress,'employee','reporting.php')===null): ?>
 <li class="pending is-current"><a href="reporting.php">Submit your end-of-day report for today</a></li>
+<?php else: ?>
+<li class="pending"><span title="Opens when you reach Training">🔒 End-of-day reports open when you reach Training</span></li>
+<?php endif; ?>
 </ul></section></div>
 <?php require __DIR__.'/../../includes/applicant_footer.php'; ?>

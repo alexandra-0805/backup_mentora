@@ -18,7 +18,7 @@
 
 declare(strict_types=1);
 
-const MENTORA_STEP_RULES_VERSION = 2; // 2: end-of-day reports are open at every step
+const MENTORA_STEP_RULES_VERSION = 3; // 2: end-of-day reports open at every step; 3: they open with training
 
 /** SQL that is true when the first $count steps of $pathway are done for the person whose id is $id (an SQL expression). */
 function mentora_step_rule_sql(string $pathway, int $count, string $id): string
@@ -109,7 +109,11 @@ function mentora_step_triggers(): array
             . $rule("NEW.pathway = 'internship' AND NOT (" . mentora_step_rule_sql('internship', 4, 'NEW.id') . ')',
                 'Step order: finish Evaluation before Team assignment.')
             . ' END IF;'],
-        // End-of-day reports (work_reports) have no rule: they're open every day, at every step.
+        // End-of-day reports open with training (employees: Training, interns: Core training), then every day.
+        // Only new reports are checked: resending a returned report is an update, and its day was already allowed.
+        'work_reports_ins' => ['BEFORE INSERT', 'work_reports',
+            $rule($early('employee_va', 4), 'Step order: end-of-day reports open when you reach Training.')
+            . $rule($early('internship', 1), 'Step order: end-of-day reports open when you reach Core training.')],
     ];
 }
 

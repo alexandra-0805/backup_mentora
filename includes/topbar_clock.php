@@ -22,7 +22,8 @@ $trackerRow = isset($hoursTracker) && is_array($hoursTracker) ? $hoursTracker : 
     $trackerLive = mentora_intern_hours_live($trackerRow);
     $trackerUrl = (str_contains($_SERVER['SCRIPT_NAME'] ?? '', '/applicant/') ? '../../' : '../') . 'account/activity.php';
 ?>
-    <a class="hours-chip is-<?= $clockEscape($trackerRow['state']) ?>" href="reporting.php" data-hours-tracker="<?= $clockEscape(json_encode($trackerLive)) ?>"
+    <?php // The report page opens with training (includes/hiring_progress.php); before that the chip goes to the overview. ?>
+    <a class="hours-chip is-<?= $clockEscape($trackerRow['state']) ?>" href="<?= isset($lockedPages['reporting.php']) ? 'overview.php' : 'reporting.php' ?>" data-hours-tracker="<?= $clockEscape(json_encode($trackerLive)) ?>"
         data-activity-url="<?= $clockEscape($trackerUrl) ?>" data-idle-minutes="<?= MENTORA_ACTIVITY_IDLE_MINUTES ?>">
         <i class="hours-chip-dot" aria-hidden="true"></i>
         <?php if ($trackerRow['is_intern']): ?>
