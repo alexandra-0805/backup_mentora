@@ -4,8 +4,8 @@
  * AI screening of Employee VA applications: lists, the candidate card and the department skill-gap panel.
  * Shared by HR (admin/screening.php) and the department's agents (agent/candidates.php).
  *
- * A candidate's decision is the application's status: pending (waiting) -> approved (accepted into a
- * department) or rejected (declined). The AI category comes from their latest ai_reviews row.
+ * A candidate's decision is the application's status: pending (waiting) -> approved (accepted; the chosen
+ * department is kept in planned_department_id until the Department step) or rejected (declined). The AI category comes from their latest ai_reviews row.
  */
 
 declare(strict_types=1);
@@ -18,7 +18,7 @@ const MENTORA_SCREENING_VIEWS = [
     'suitable' => ['Suitable', 'Fills a department’s lacking skills: assess them first'],
     'review' => ['For review', 'For HR to review, with the summary of skills and attainment'],
     'flagged' => ['Flagged unsuitable', 'Part of For review, flagged unsuitable by screening'],
-    'accepted' => ['Accepted', 'Accepted and assigned to a department'],
+    'accepted' => ['Accepted', 'Accepted by HR: evaluation, offer, training, then department'],
     'declined' => ['Declined', 'Not selected'],
 ];
 
@@ -46,6 +46,7 @@ function mentora_screening_rows(PDO $pdo, string $view, ?int $departmentId = nul
     }
     $query = $pdo->prepare(
         "SELECT r.*, u.first_name, u.last_name, u.email, u.user_code, u.referred_by, u.department_id AS assigned_department_id,
+                a.planned_department_id, a.offer_accepted_at, pd.name AS planned_department_name,
                 d.name AS department_name, ad.name AS assigned_department_name,
                 CONCAT(ref.first_name, ' ', ref.last_name) AS referrer_name,
                 CONCAT(dr.first_name, ' ', dr.last_name) AS dept_reviewer_name,
@@ -54,6 +55,7 @@ function mentora_screening_rows(PDO $pdo, string $view, ?int $departmentId = nul
          " . MENTORA_SCREENING_FROM . "
          LEFT JOIN departments d ON d.id = r.department_id
          LEFT JOIN departments ad ON ad.id = u.department_id
+         LEFT JOIN departments pd ON pd.id = a.planned_department_id
          LEFT JOIN users ref ON ref.id = u.referred_by
          LEFT JOIN users dr ON dr.id = r.dept_reviewer_id
          WHERE $where
@@ -114,10 +116,10 @@ function mentora_skill_chips(array $skills, array $highlight = [], string $empty
 }
 
 /**
- * One candidate. $mode 'admin': accept into a department / decline / re-run / reopen.
+ * One candidate. $mode 'admin': accept / decline / re-run / reopen, and an accepted person's next step ($steps: their hiring progress).
  * $mode 'agent': the department's assessment (endorse or not, with a note). Forms post to the current page.
  */
-function mentora_render_screening_card(array $row, string $mode, array $departments): void
+function mentora_render_screening_card(array $row, string $mode, array $departments, ?array $steps = null): void
 {
     [$categoryLabel, $categoryClass] = MENTORA_AI_CATEGORIES[$row['category']] ?? ['—', 'info'];
     $userId = (int) $row['user_id'];
@@ -171,7 +173,12 @@ function mentora_render_screening_card(array $row, string $mode, array $departme
             <p class="notice screening-dept">
                 <strong><?= $row['application_status'] === 'approved' ? 'Accepted' : 'Declined' ?></strong>
                 <?= $row['decided_at'] ? ' on ' . date('d M Y', strtotime($row['decided_at'])) : '' ?>
-                <?= $row['application_status'] === 'approved' && $row['assigned_department_name'] ? ' · assigned to ' . mentora_h($row['assigned_department_name']) : '' ?>
+                <?php if ($row['application_status'] === 'approved'): ?>
+                    <?php $inDepartment = $steps !== null ? $steps['current'] === null : (bool) $row['assigned_department_name']; ?>
+                    <?= $inDepartment ? ' · assigned to ' . mentora_h($row['assigned_department_name'])
+                        : ($row['planned_department_name'] ? ' · will join ' . mentora_h($row['planned_department_name']) : '') ?>
+                    <?= !empty($steps['current']) ? ' · now at step ' . (int) $steps['current']['number'] . ' of ' . (int) $steps['total'] . ': <strong>' . mentora_h($steps['current']['label']) . '</strong>' : '' ?>
+                <?php endif; ?>
             </p>
         <?php endif; ?>
         <footer class="screening-actions">
@@ -190,16 +197,35 @@ function mentora_render_screening_card(array $row, string $mode, array $departme
                     <form method="post" class="screening-accept">
                         <?= $hidden ?><input type="hidden" name="action" value="accept">
                         <select name="department_id" aria-label="Department for <?= mentora_h($row['name']) ?>" required>
-                            <option value="">Assign to department…</option>
+                            <option value="">Department they will join…</option>
                             <?php foreach ($departments as $department): ?>
                                 <option value="<?= (int) $department['id'] ?>"<?= (int) $department['id'] === (int) $row['department_id'] ? ' selected' : '' ?>><?= mentora_h($department['name']) ?></option>
                             <?php endforeach; ?>
                         </select>
-                        <button class="admin-btn primary" type="submit" data-confirm-title="Accept <?= mentora_h($row['name']) ?>?" data-confirm="They’re assigned to the chosen department and notified, and the department’s agents are told." data-confirm-action="Accept">Accept</button>
+                        <button class="admin-btn primary" type="submit" data-confirm-title="Accept <?= mentora_h($row['name']) ?>?" data-confirm="They’re told their evaluation is next. They join the chosen department after the evaluation, offer and training." data-confirm-action="Accept">Accept</button>
                     </form>
                     <form method="post"><?= $hidden ?><input type="hidden" name="action" value="decline"><button class="admin-btn" type="submit" data-confirm-title="Decline <?= mentora_h($row['name']) ?>?" data-confirm="They’re told their application wasn’t selected this time. You can reopen it later." data-confirm-tone="danger" data-confirm-action="Decline">Decline</button></form>
                 <?php else: ?>
+                    <?php $at = $steps['current']['label'] ?? ''; ?>
+                    <?php if ($at === 'Evaluation'): ?>
+                        <a class="admin-btn primary" href="../agent/evaluation_list.php?intern=<?= $userId ?>#create">Create evaluation</a>
+                    <?php elseif ($at === 'Interview & offer'): ?>
+                        <form method="post"><?= $hidden ?><input type="hidden" name="action" value="offer"><button class="admin-btn primary" type="submit" data-confirm-title="Did <?= mentora_h($row['name']) ?> accept the offer?" data-confirm="This marks Interview &amp; offer as done and opens their training. It can’t be undone here." data-confirm-action="Offer accepted">Offer accepted</button></form>
+                    <?php elseif ($at === 'Department'): ?>
+                        <form method="post" class="screening-accept">
+                            <?= $hidden ?><input type="hidden" name="action" value="assign">
+                            <select name="department_id" aria-label="Department for <?= mentora_h($row['name']) ?>" required>
+                                <option value="">Assign to department…</option>
+                                <?php foreach ($departments as $department): ?>
+                                    <option value="<?= (int) $department['id'] ?>"<?= (int) $department['id'] === (int) $row['planned_department_id'] ? ' selected' : '' ?>><?= mentora_h($department['name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <button class="admin-btn primary" type="submit">Assign department</button>
+                        </form>
+                    <?php endif; ?>
+                    <?php if (empty($row['offer_accepted_at']) && empty($row['assigned_department_id'])): ?>
                     <form method="post"><?= $hidden ?><input type="hidden" name="action" value="reopen"><button class="admin-btn" type="submit" data-confirm-title="Reopen <?= mentora_h($row['name']) ?>’s application?" data-confirm="It goes back to the screening lists so you can decide again.">Reopen</button></form>
+                    <?php endif; ?>
                 <?php endif; ?>
                 <form method="post"><?= $hidden ?><input type="hidden" name="action" value="rerun"><button class="admin-btn" type="submit" title="Read the application again with the current department skill gaps">Re-run review</button></form>
             <?php elseif ($pending): ?>

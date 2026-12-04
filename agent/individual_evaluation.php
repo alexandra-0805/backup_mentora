@@ -11,6 +11,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/workflow.php';
+require_once __DIR__ . '/../includes/hiring_progress.php';
 
 $loadEvaluation = static function (PDO $pdo, int $id): ?array {
     $query = $pdo->prepare(
@@ -53,6 +54,13 @@ if (mentora_is_post()) {
         );
         mentora_redirect('agent/individual_evaluation.php?id=' . $id);
     }
+    // Steps go in order: not published before the person reaches the Evaluation step.
+    $blocked = $publish && !$wasPublished ? mentora_step_blocked($pdo, (int) $evaluation['user_id'], $evaluation['pathway'], 'Evaluation') : null;
+    if ($blocked !== null) {
+        $_SESSION['evaluation_draft'] = compact('ratings', 'strengths', 'improvements', 'nextSteps') + ['id' => $id];
+        mentora_flash('It can’t be published yet. ' . $blocked, 'error');
+        mentora_redirect('agent/individual_evaluation.php?id=' . $id);
+    }
     $score = $ratings ? round(array_sum($ratings) / count($ratings), 1) : null;
     $status = $publish ? 'published' : ($evaluation['status'] === 'published' ? 'published' : 'draft');
     $pdo->prepare('UPDATE evaluations
@@ -69,6 +77,10 @@ if (mentora_is_post()) {
             $publish ? 1 : 0,
             $id
         ]);
+    if ($publish && !$wasPublished && mentora_pathway_folder($evaluation['pathway']) === 'employee') {
+        mentora_notify_roles($pdo, ['admin'], 'Interview & offer: ' . trim($evaluation['first_name'] . ' ' . $evaluation['last_name']),
+            'Their evaluation is published. Interview them, then record the accepted offer.', 'admin/screening.php?view=accepted#r' . (int) $evaluation['user_id']);
+    }
     if ($publish) {
         mentora_notify(
             $pdo,

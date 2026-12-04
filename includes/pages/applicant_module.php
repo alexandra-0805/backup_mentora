@@ -14,6 +14,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../workflow.php';
 require_once __DIR__ . '/../training_content.php';
 require_once __DIR__ . '/../training_certificate.php';
+require_once __DIR__ . '/../hiring_progress.php';
 
 $folder = mentora_pathway_folder($pathway ?? 'intern'); // $pathway is set by applicant/{intern,employee}/module.php
 $modules = mentora_training_modules($folder);
@@ -23,6 +24,13 @@ $self = 'applicant/' . $folder . '/module.php?m=' . $key;
 
 if (mentora_is_post() && $content !== null) {
     $me = mentora_post_user(['applicant'], $self);
+    $myFolder = mentora_pathway_folder($me['pathway']);
+    $blocked = $myFolder !== $folder ? 'That module isn’t part of your pathway.'
+        : mentora_step_blocked($pdo, (int) $me['id'], $me['pathway'], $folder === 'intern' ? 'Core training' : 'Training');
+    if ($blocked !== null) {
+        $_SESSION['flash_notice'] = $blocked;
+        mentora_redirect('applicant/' . $myFolder . '/overview.php');
+    }
     if (!mentora_module_unlocked($modules, mentora_done_modules($pdo, (int) $me['id']), $key)) {
         mentora_flash('Finish the modules before this one first. Modules open one at a time, in order.', 'error');
         mentora_redirect('applicant/' . $folder . '/training.php#modules');

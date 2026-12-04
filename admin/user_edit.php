@@ -11,6 +11,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/workflow.php';
+require_once __DIR__ . '/../includes/hiring_progress.php';
 require_once __DIR__ . '/../includes/account_invites.php';
 require_once __DIR__ . '/../includes/invite_panel.php';
 require_once __DIR__ . '/../includes/training_certificate.php';
@@ -83,6 +84,15 @@ if (mentora_is_post()) {
         if ($isSelf && $role !== 'admin') {
             mentora_flash('You can’t remove your own HR admin role.', 'error');
             mentora_redirect($back);
+        }
+        // Steps go in order: a department (team) only after the steps before it.
+        if ($role === 'applicant' && $departmentId !== null
+            && (empty($user['department_id']) || $user['role'] !== 'applicant' || $user['pathway'] !== $pathway)) {
+            $blocked = mentora_step_blocked($pdo, $id, $pathway, $pathway === 'internship' ? 'Team assignment' : 'Department');
+            if ($blocked !== null) {
+                mentora_flash('The department can’t be assigned yet. ' . $blocked, 'error');
+                mentora_redirect($back);
+            }
         }
         $pdo->prepare('UPDATE users SET first_name = ?, last_name = ?, email = ?, role = ?, pathway = ?, department_id = ?, agent_id = ? WHERE id = ?')
             ->execute([$first, $savedLast, $email, $role, $pathway, $departmentId, $agentId, $id]);

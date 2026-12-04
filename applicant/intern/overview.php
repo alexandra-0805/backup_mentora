@@ -28,6 +28,19 @@ $progress = mentora_hiring_progress($pdo, $currentUser, 'intern');
   <?php endif; ?>
 </div>
 <?php mentora_render_hiring_progress($progress, 'Application progress'); ?>
+<section class="pathway-card">
+  <h3>Pathway summary</h3>
+  <ul class="status-list">
+    <?php foreach ($progress['steps'] as $index => $step):
+      [$badgeClass, $badgeText] = match ($step['state']) {
+        'done' => ['', $step['label'] === 'Team assignment' ? $step['detail'] : 'Complete'],
+        'current' => [' info', $step['detail']],
+        default => [' warn', '🔒 Upcoming'],
+      }; ?>
+      <li><span><?= $index + 1 ?>. <?= htmlspecialchars($step['label']) ?></span><span class="badge<?= $badgeClass ?>"><?= htmlspecialchars($badgeText) ?></span></li>
+    <?php endforeach; ?>
+  </ul>
+</section>
 <div class="admin-grid">
   <section class="pathway-card">
     <h3>Intern application summary</h3>

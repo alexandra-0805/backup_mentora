@@ -626,6 +626,13 @@ try {
             MODIFY COLUMN submission_mode ENUM('form', 'resume', 'portfolio') NOT NULL DEFAULT 'form',
             ADD COLUMN portfolio_url VARCHAR(500) NULL AFTER resume_document_id");
     }
+    // Step order (includes/step_rules.php). planned_department_id: the department HR chose when accepting an
+    // employee; they join it (users.department_id) at the Department step. offer_accepted_at: the Interview & offer step.
+    if (!in_array('offer_accepted_at', $applicationColumns, true)) {
+        $pdo->exec('ALTER TABLE applications
+            ADD COLUMN planned_department_id INT UNSIGNED NULL AFTER reviewed_at,
+            ADD COLUMN offer_accepted_at DATETIME NULL AFTER planned_department_id');
+    }
     // Shareable recruitment links an agent sends to applicants (like a form link): opening one leads to
     // sign in / create an account, then the Intern or Employee VA choice (auth/join.php).
     $pdo->exec(
@@ -956,6 +963,7 @@ try {
             'fk_evaluations_evaluator' => ['evaluations', 'evaluator_id', 'users', 'SET NULL'],
             'fk_documents_uploaded_by' => ['documents', 'uploaded_by', 'users', 'SET NULL'],
             'fk_applications_resume' => ['applications', 'resume_document_id', 'documents', 'SET NULL'],
+            'fk_applications_planned_department' => ['applications', 'planned_department_id', 'departments', 'SET NULL'],
             'fk_ai_reviews_application' => ['ai_reviews', 'application_id', 'applications', 'SET NULL'],
             'fk_calls_log_message' => ['calls', 'log_message_id', 'messages', 'SET NULL'],
             'fk_call_signals_sender' => ['call_signals', 'sender_id', 'users', 'CASCADE'],
@@ -976,6 +984,7 @@ try {
             'chk_ai_assessments_score' => ['ai_assessments', 'score <= 100'],                             // 0-100
             'chk_applications_hours' => ['applications', 'required_hours IS NULL OR required_hours BETWEEN 1 AND 5000'],
             'chk_applications_experience' => ['applications', 'experience_years IS NULL OR experience_years <= 50'],
+            'chk_applications_offer' => ['applications', "offer_accepted_at IS NULL OR status = 'approved'"], // accepted by HR before the offer
             'chk_work_reports_hours' => ['work_reports', 'hours BETWEEN 0 AND 24'],                       // hours in one day
             'chk_eod_updates_hours' => ['eod_updates', 'hours_worked IS NULL OR hours_worked BETWEEN 0 AND 24'],
             'chk_training_records_hours' => ['training_records', 'hours_logged >= 0'],
@@ -1057,6 +1066,10 @@ try {
             }
         }
     })($pdo);
+
+    // ---------- Step order: triggers that stop a save for a later step while an earlier one isn't done ----------
+    require_once __DIR__ . '/../includes/step_rules.php';
+    mentora_install_step_rules($pdo);
 } catch (PDOException $exception) {
     error_log('Mentora database connection failed: ' . $exception->getMessage());
     http_response_code(500);

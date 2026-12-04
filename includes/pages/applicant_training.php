@@ -72,9 +72,10 @@ foreach ($modules as $key => $module) {
 // Employee onboarding readiness, from their own records.
 $readiness = [
     ['Application details on file', !empty($person['applied_at'])],
-    ['Department assigned', !empty($person['department_id'])],
-    ['Required training complete', $completeCount >= $total],
     ['Evaluation published', (bool) $published],
+    ['Offer accepted', !empty($person['offer_accepted_at'])],
+    ['Required training complete', $completeCount >= $total],
+    ['Department assigned', !empty($person['department_id'])],
 ];
 $readyCount = count(array_filter(array_column($readiness, 1)));
 ?>

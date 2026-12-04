@@ -1,14 +1,5 @@
 <?php
 
-/**
- * Lesson content for the training modules in mentora_training_modules() (includes/workflow.php),
- * shown on applicant/{intern,employee}/module.php?m=<key>.
- *
- * Each module: summary, objectives, lessons [title, intro, points, tip?], practice checklist,
- * and a quiz [question, options, correct option index, explanation]. Passing the quiz
- * (MENTORA_QUIZ_PASS_PERCENT or better) marks the module as done.
- */
-
 declare(strict_types=1);
 
 const MENTORA_QUIZ_PASS_PERCENT = 75;

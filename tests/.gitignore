@@ -1,0 +1,12 @@
+# Test tools and results (big or different on each computer). tools/deploy.php skips ignored files too.
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+.cache/
+
+# Saved sign-in sessions and secrets
+.auth/
+.env
+.env.*
+!.env.example

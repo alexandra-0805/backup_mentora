@@ -1,0 +1,4 @@
+# Code that talks to outside services (Google, email, GIPHY, calls, AI), only meant to be loaded by the
+# pages (require). Never served over the web. Keys and passwords belong in config/, not here.
+Options -Indexes
+Require all denied

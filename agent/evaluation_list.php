@@ -8,6 +8,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/workflow.php';
+require_once __DIR__ . '/../includes/hiring_progress.php';
 
 if (mentora_is_post()) {
     $me = mentora_post_user(['agent', 'admin'], 'agent/evaluation_list.php');
@@ -21,7 +22,7 @@ if (mentora_is_post()) {
             !$person || $person['role'] !== 'applicant' || $person['status'] !== 'active' => 'Please choose an intern or employee.',
             !in_array($type, MENTORA_REVIEW_TYPES, true) => 'Please choose a review type.',
             $due !== '' && (!$dueDate || $dueDate->format('Y-m-d') !== $due) => 'Please enter a valid due date.',
-            default => null,
+            default => mentora_step_blocked($pdo, (int) $person['id'], $person['pathway'], 'Evaluation'), // steps go in order
         };
         if ($error !== null) {
             mentora_flash($error, 'error');

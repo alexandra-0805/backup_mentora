@@ -44,7 +44,7 @@ $ratings = $latest ? (json_decode((string) $latest['ratings'], true) ?: []) : []
 $person = $userId > 0 ? mentora_person($pdo, $userId) : null;
 $offerText = match (true) {
     !$latest => ['In review', 'After your evaluation'],
-    !empty($person['department_id']) => ['Accepted', 'Welcome to ' . $person['department_name']],
+    !empty($person['offer_accepted_at']) => ['Accepted', 'Training is next'],
     default => ['In progress', 'HR will contact you'],
 };
 ?>
@@ -68,7 +68,7 @@ $offerText = match (true) {
                 : ($inReview ? 'In review' : 'Not started') ?></span>
     </div>
     <div class="metric-card">
-        <small><?= $isIntern ? 'Evaluations published' : 'Interview result' ?></small><strong><?= $isIntern ? count($published) : ($latest ? 'Passed' : 'Pending') ?></strong><span><?= $isIntern ? count($inReview) . ' in review' : 'People team review' ?></span>
+        <small><?= $isIntern ? 'Evaluations published' : 'Interview result' ?></small><strong><?= $isIntern ? count($published) : (!empty($person['offer_accepted_at']) ? 'Passed' : 'Pending') ?></strong><span><?= $isIntern ? count($inReview) . ' in review' : 'People team review' ?></span>
     </div>
     <div class="metric-card">
         <small><?= $isIntern ? 'Evaluator' : 'Offer status' ?></small><strong><?= $isIntern ? mentora_h($latest['evaluator_name'] ?? '—') : $offerText[0] ?></strong><span><?= $isIntern ? 'Supervising agent' : mentora_h($offerText[1]) ?></span>
@@ -98,7 +98,7 @@ $offerText = match (true) {
         <?php else: ?>
             <p>Your evaluation results and development feedback will appear here once published by your evaluator.</p>
         <?php endif; ?>
-        <a class="admin-btn primary" href="training.php">View training plan</a>
+        <?php if (!isset($lockedPages['training.php'])): ?><a class="admin-btn primary" href="training.php">View training plan</a><?php endif; ?>
     </section>
 </div>
 <?php if (count($published) > 1 || $inReview): ?>

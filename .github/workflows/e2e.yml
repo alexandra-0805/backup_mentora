@@ -1,0 +1,140 @@
+# Runs the end-to-end tests in tests/e2e on GitHub, in a real browser.
+# It uses a new, empty database that GitHub deletes afterwards. It never touches the real database or the
+# live site. Until tests are added, the "Run tests" job is skipped.
+name: E2E tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # adds a "Run workflow" button on GitHub's Actions page
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  look:
+    name: Look for tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      found: ${{ steps.look.outputs.found }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Look for tests
+        id: look
+        run: |
+          tests=$(find tests/e2e/specs -type f -name '*.spec.*' 2>/dev/null | wc -l)
+          if [ "$tests" -eq 0 ]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No e2e tests yet, so nothing was tested."
+          else
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Found $tests test file(s)."
+          fi
+
+  e2e:
+    name: Run tests
+    needs: look
+    if: needs.look.outputs.found == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      database:
+        image: mariadb:10.4 # same version as XAMPP
+        env:
+          MYSQL_ROOT_PASSWORD: temporary
+          MYSQL_DATABASE: mentora_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    # The password is only for the temporary database above. It isn't a real secret.
+    env:
+      MENTORA_DB_HOST: 127.0.0.1
+      MENTORA_DB_PORT: '3306'
+      MENTORA_DB_NAME: mentora_test
+      MENTORA_DB_USER: root
+      MENTORA_DB_PASSWORD: temporary
+      MENTORA_APP_URL: http://127.0.0.1:8000
+      E2E_BASE_URL: http://127.0.0.1:8000
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # Made by a third party, so it's fixed to one exact version (2.40.0).
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.2' # same version as XAMPP
+          extensions: curl, fileinfo, gd, iconv, mbstring, openssl, pdo_mysql, zip
+          coverage: none
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      # sendmail_path=/bin/true: PHP throws emails away instead of sending them.
+      - name: Start Mentora
+        env:
+          PHP_CLI_SERVER_WORKERS: '4'
+        run: |
+          nohup php -d sendmail_path=/bin/true -S 127.0.0.1:8000 > "$RUNNER_TEMP/mentora.log" 2>&1 &
+          for try in $(seq 1 30); do
+            # The first page load creates the tables.
+            if curl --fail --silent --output /dev/null --max-time 60 "$E2E_BASE_URL/auth/signin.php"; then
+              echo "Mentora is ready."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Mentora did not start."
+          cat "$RUNNER_TEMP/mentora.log"
+          exit 1
+
+      - name: Add fake users
+        if: hashFiles('tests/e2e/fixtures/seed.sql') != ''
+        run: |
+          docker exec -i "${{ job.services.database.id }}" \
+            mysql --default-character-set=utf8mb4 -uroot -ptemporary mentora_test < tests/e2e/fixtures/seed.sql
+
+      - name: Install Playwright
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run the tests
+        working-directory: tests/e2e
+        run: npx playwright test
+
+      - name: Show Mentora's log
+        if: failure()
+        run: cat "$RUNNER_TEMP/mentora.log" || true
+
+      - name: Save the test report
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: e2e-report
+          path: |
+            tests/e2e/playwright-report/
+            tests/e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

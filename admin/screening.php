@@ -4,13 +4,15 @@
  * AI screening (HR): Employee VA applications sorted by the AI resume review.
  *   Suitable   fills a department's lacking skills (that department was notified too)
  *   For review everything else, with the AI summary of skills and attainment; "flagged unsuitable" ones included
- * HR accepts a candidate into a department, declines, reopens, or re-runs the review. The department
- * skill gaps are shown on the same page.
+ * HR accepts a candidate (choosing the department they will join), declines, reopens, or re-runs the review.
+ * Later, in order: record the accepted offer (after the evaluation), then assign the department (after training).
+ * The department skill gaps are shown on the same page.
  */
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/screening.php';
+require_once __DIR__ . '/../includes/hiring_progress.php';
 
 if (mentora_is_post()) {
     $view = isset(MENTORA_SCREENING_VIEWS[$_POST['view'] ?? '']) ? $_POST['view'] : 'suitable';
@@ -44,6 +46,12 @@ if (mentora_is_post()) {
         mentora_redirect($back . '#r' . $userId);
     }
     if ($action === 'accept' && $application['status'] === 'pending') {
+        $reviewed = $pdo->prepare('SELECT 1 FROM ai_reviews WHERE user_id = ? LIMIT 1');
+        $reviewed->execute([$userId]);
+        if (!$reviewed->fetchColumn()) {
+            mentora_flash('Run the review for ' . $name . ' first.', 'error');
+            mentora_redirect($back);
+        }
         $departmentId = (int) ($_POST['department_id'] ?? 0);
         $department = array_values(array_filter(mentora_departments($pdo), static fn($d) => (int) $d['id'] === $departmentId))[0] ?? null;
         if (!$department) {
@@ -51,14 +59,40 @@ if (mentora_is_post()) {
             mentora_redirect($back . '#r' . $userId);
         }
         $pdo->beginTransaction();
-        $pdo->prepare("UPDATE applications SET status = 'approved', reviewed_at = NOW() WHERE id = ?")->execute([$application['id']]);
-        $pdo->prepare('UPDATE users SET department_id = ? WHERE id = ?')->execute([$departmentId, $userId]);
-        mentora_notify($pdo, $userId, 'Application accepted', 'Welcome aboard! You’re assigned to ' . $department['name'] . '. Start your employee training next.', 'applicant/employee/training.php');
+        $pdo->prepare("UPDATE applications SET status = 'approved', reviewed_at = NOW(), planned_department_id = ? WHERE id = ?")->execute([$departmentId, $application['id']]);
+        mentora_notify($pdo, $userId, 'Application accepted', 'Welcome aboard! Your evaluation is next.', 'applicant/employee/evaluation.php');
         foreach (mentora_department_agents($pdo, $departmentId) as $agentId) {
-            mentora_notify($pdo, $agentId, 'New team member: ' . $name, 'HR accepted ' . $name . ' into ' . $department['name'] . '.', 'agent/candidates.php?view=accepted#r' . $userId);
+            mentora_notify($pdo, $agentId, 'Accepted: ' . $name, 'HR accepted ' . $name . ' for ' . $department['name'] . '. Their evaluation is next.', 'agent/evaluation_list.php?intern=' . $userId . '#create');
         }
         $pdo->commit();
-        mentora_flash($name . ' was accepted and assigned to ' . $department['name'] . '.');
+        mentora_flash($name . ' was accepted for ' . $department['name'] . '. Next: their evaluation.');
+        mentora_redirect('admin/screening.php?view=accepted#r' . $userId);
+    }
+    // After the evaluation: the interview is done and they accepted the offer, so training opens.
+    if ($action === 'offer' && $application['status'] === 'approved' && empty($person['offer_accepted_at'])) {
+        $blocked = mentora_step_blocked($pdo, $userId, 'employee_va', 'Interview & offer');
+        if ($blocked === null) {
+            $pdo->prepare('UPDATE applications SET offer_accepted_at = NOW() WHERE id = ? AND offer_accepted_at IS NULL')->execute([$application['id']]);
+            mentora_notify($pdo, $userId, 'Offer accepted', 'Your interview and offer are complete. Start your employee training next.', 'applicant/employee/training.php');
+        }
+        mentora_flash($blocked ?? $name . '’s offer was recorded. Their training is now open.', $blocked === null ? 'success' : 'error');
+        mentora_redirect('admin/screening.php?view=accepted#r' . $userId);
+    }
+    // After training: they join their department.
+    if ($action === 'assign' && $application['status'] === 'approved' && empty($person['department_id'])) {
+        $departmentId = (int) ($_POST['department_id'] ?? 0);
+        $department = array_values(array_filter(mentora_departments($pdo), static fn($d) => (int) $d['id'] === $departmentId))[0] ?? null;
+        $error = mentora_step_blocked($pdo, $userId, 'employee_va', 'Department') ?? ($department ? null : 'Please choose a department.');
+        if ($error === null) {
+            $pdo->beginTransaction();
+            $pdo->prepare('UPDATE users SET department_id = ? WHERE id = ?')->execute([$departmentId, $userId]);
+            mentora_notify($pdo, $userId, 'You’re assigned to ' . $department['name'], 'You finished every step. Open your department page to see your team.', 'applicant/employee/department.php');
+            foreach (mentora_department_agents($pdo, $departmentId) as $agentId) {
+                mentora_notify($pdo, $agentId, 'New team member: ' . $name, $name . ' joined ' . $department['name'] . '.', 'agent/candidates.php?view=accepted#r' . $userId);
+            }
+            $pdo->commit();
+        }
+        mentora_flash($error ?? $name . ' was assigned to ' . $department['name'] . '.', $error === null ? 'success' : 'error');
         mentora_redirect('admin/screening.php?view=accepted#r' . $userId);
     }
     if ($action === 'decline' && $application['status'] === 'pending') {
@@ -67,8 +101,12 @@ if (mentora_is_post()) {
         mentora_flash($name . '’s application was declined.');
         mentora_redirect($back);
     }
+    if ($action === 'reopen' && (!empty($person['offer_accepted_at']) || !empty($person['department_id']))) {
+        mentora_flash($name . ' already passed this step, so the application can’t be reopened.', 'error');
+        mentora_redirect('admin/screening.php?view=accepted#r' . $userId);
+    }
     if ($action === 'reopen' && $application['status'] !== 'pending') {
-        $pdo->prepare("UPDATE applications SET status = 'pending', reviewed_at = NULL WHERE id = ?")->execute([$application['id']]);
+        $pdo->prepare("UPDATE applications SET status = 'pending', reviewed_at = NULL, planned_department_id = NULL WHERE id = ?")->execute([$application['id']]);
         mentora_flash($name . '’s application is back in screening.');
         mentora_redirect('admin/screening.php?view=review#r' . $userId);
     }
@@ -102,7 +140,7 @@ $lackingTotal = array_sum(array_map(static fn($d) => count($d['lacking']), $gaps
 <div class="metric-grid">
     <a class="metric-card" href="?view=suitable"><small>Suitable</small><strong><?= $counts['suitable'] ?></strong><span>Fill lacking skills · waiting</span></a>
     <a class="metric-card" href="?view=review"><small>For review</small><strong><?= $counts['review'] ?></strong><span><?= $counts['flagged'] ?> flagged unsuitable</span></a>
-    <a class="metric-card" href="?view=accepted"><small>Accepted</small><strong><?= $counts['accepted'] ?></strong><span>Assigned to a department</span></a>
+    <a class="metric-card" href="?view=accepted"><small>Accepted</small><strong><?= $counts['accepted'] ?></strong><span>In evaluation, training or a team</span></a>
     <div class="metric-card"><small>Lacking skills</small><strong><?= $lackingTotal ?></strong><span>Across <?= count($gaps) ?> departments</span></div>
 </div>
 <p class="notice">Review engine: <strong><?= mentora_h(mentora_ai_model_label()) ?></strong>. <?= mentora_ai_model_enabled()
@@ -127,6 +165,10 @@ $lackingTotal = array_sum(array_map(static fn($d) => count($d['lacking']), $gaps
 <?php if (!$rows): ?>
     <section class="admin-panel"><p class="panel-subtitle">No candidates here yet. Applications appear as soon as they are reviewed.</p></section>
 <?php endif; ?>
-<?php foreach ($rows as $row) { mentora_render_screening_card($row, 'admin', $departments); } ?>
+<?php foreach ($rows as $row) {
+    // Accepted people: where they are now, for the next button (offer, then department).
+    $steps = $row['application_status'] === 'approved' ? mentora_hiring_progress($pdo, ['id' => $row['user_id'], 'department_id' => $row['assigned_department_id']], 'employee') : null;
+    mentora_render_screening_card($row, 'admin', $departments, $steps);
+} ?>
 <?php mentora_render_skill_gaps($gaps); ?>
 <?php require __DIR__ . '/../includes/admin_footer.php'; ?>

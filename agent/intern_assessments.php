@@ -27,7 +27,7 @@ if (mentora_is_post()) {
     }
     $id = (int) ($_POST['user_id'] ?? 0);
     $result = mentora_ai_assess_intern($pdo, $id);
-    mentora_flash($result ? 'Assessment updated: ' . $result['tier'] . ' (' . $result['score'] . '/100).' : 'That intern couldn’t be assessed.', $result ? 'success' : 'error');
+    mentora_flash($result ? 'Assessment updated: ' . $result['tier'] . ' (' . $result['score'] . '/100).' : 'That intern can’t be assessed yet. They need to finish training first.', $result ? 'success' : 'error');
     mentora_redirect('agent/intern_assessments.php' . $scope . '#i' . $id);
 }
 

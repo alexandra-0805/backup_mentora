@@ -42,7 +42,7 @@ if ($code !== 0) {
     fwrite(STDERR, "git failed: " . implode("\n", $out) . "\n");
     exit(1);
 }
-$skip = '#^(\.git|\.claude/|tools/)|^\.gitignore$|\.(sql|md)$|\.example\.php$|\.local\.php$#i';
+$skip = '#^(\.git|\.claude/|tools/|tests/)|^\.gitignore$|\.(sql|md)$|\.example\.php$|\.local\.php$#i';
 $files = [];
 foreach (array_filter(explode("\0", implode("\n", $out))) as $path) {
     if (!preg_match($skip, $path) && is_file($root . '/' . $path)) {

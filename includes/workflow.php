@@ -182,6 +182,7 @@ function mentora_person(PDO $pdo, int $userId): ?array
         "SELECT u.*, d.name AS department_name,
                 CONCAT(ag.first_name, ' ', ag.last_name) AS agent_name, ag.email AS agent_email,
                 a.mobile, a.location, a.school, a.course, a.required_hours, a.desired_role, a.start_date, a.interest, a.skills,
+                a.status AS application_status, a.planned_department_id, a.offer_accepted_at,
                 a.created_at AS applied_at
          FROM users u
          LEFT JOIN departments d ON d.id = u.department_id

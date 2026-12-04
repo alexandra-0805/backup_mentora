@@ -10,6 +10,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/workflow.php';
+require_once __DIR__ . '/../includes/hiring_progress.php';
 require_once __DIR__ . '/../includes/training_certificate.php';
 
 $findIntern = static function (PDO $pdo, int $id): ?array {
@@ -47,6 +48,10 @@ if (mentora_is_post()) {
         ?? match (true) {
             $hours < 1 || $hours > 5000 => 'Required hours must be between 1 and 5000.',
             !$validDepartment || !$validAgent => 'Please choose a team and agent from the list.',
+            // Steps go in order (the application itself is the intern's own form).
+            !empty($_POST['modules']) && empty($intern['applied_at']) => 'Training starts after the intern submits their application form.',
+            $departmentId !== null && empty($intern['department_id']) && ($blocked = mentora_step_blocked($pdo, $id, 'internship', 'Team assignment')) !== null
+                => 'The team can’t be assigned yet. ' . $blocked,
             default => null,
         };
     if ($error !== null) {
@@ -66,10 +71,7 @@ if (mentora_is_post()) {
         if ($applicationId > 0) {
             $pdo->prepare('UPDATE applications SET school = ?, course = ?, required_hours = ? WHERE id = ?')
                 ->execute([$school ?: null, $course ?: null, $hours, $applicationId]);
-        } else {
-            $pdo->prepare('INSERT INTO applications (user_id, school, course, required_hours) VALUES (?, ?, ?, ?)')
-                ->execute([$id, $school ?: null, $course ?: null, $hours]);
-        }
+        } // no application yet: school and hours come from the intern's own form (step 1)
         // Finished modules = the boxes ticked. Modules that stay ticked keep their date and quiz score.
         $modules = mentora_training_modules('internship');
         $wasComplete = mentora_training_complete($pdo, $id, 'internship');

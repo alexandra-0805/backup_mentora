@@ -103,6 +103,9 @@ function mentora_ai_assess_intern(PDO $pdo, int $userId, bool $notify = true): ?
         return null;
     }
     $m = mentora_intern_metrics($pdo, $intern);
+    if ($m['modules_done'] < $m['modules_total']) {
+        return null; // steps go in order: the assessment comes after training
+    }
     $score = max(0, min(100, mentora_intern_score($m)));
     $tier = mentora_assessment_tier($score);
     $complete = $m['modules_done'] >= $m['modules_total'];

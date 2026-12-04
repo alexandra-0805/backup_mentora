@@ -99,9 +99,9 @@ if (mentora_is_post()) {
                     WHERE id = ?')
                     ->execute([...array_values($nullable), $requiredHours, $applicationId]);
             } else {
-                $pdo->prepare('INSERT INTO applications (user_id, mobile, location, school, course, desired_role, skills, required_hours)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-                    ->execute([$userId, ...array_values($nullable), $requiredHours]);
+                // Step 1 is the application form; saving the profile can't stand in for it.
+                mentora_flash('Please submit your application form first.', 'error');
+                mentora_redirect('applicant/' . $folder . '/form.php');
             }
             mentora_flash('Your profile was updated.');
         }

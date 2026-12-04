@@ -32,6 +32,7 @@ if (mentora_is_post()) {
     } elseif ($action === 'submit_report') {
         [$eod, $error] = mentora_eod_from_post($_POST); // includes/eod_report.php
         $date = $eod['date'];
+        // Open at every step: interns and employees send an end-of-day report for every day they work.
         if ($error === null) {
             $existing = $pdo->prepare('SELECT id, status FROM work_reports WHERE user_id = ? AND report_date = ? ORDER BY id DESC LIMIT 1');
             $existing->execute([$userId, $date]);

@@ -62,6 +62,24 @@ $currentUser = $query->fetch() ?: [
     'presence'      => 'active'
 ];
 
+// Steps go in order: a page of a step they haven't reached sends them back to their overview
+// (their own pathway only; guests and staff just browse).
+require_once __DIR__ . '/hiring_progress.php';
+$lockedPages = [];
+if ((int) $currentUser['id'] > 0 && ($user['role'] ?? '') === 'applicant' && mentora_pathway_folder((string) $currentUser['pathway']) === $pathway) {
+    $stepProgress = mentora_hiring_progress($pdo, $currentUser, $pathway);
+    foreach (array_keys(MENTORA_PAGE_STEPS[$pathway] ?? []) as $stepPage) {
+        $reason = mentora_page_locked($stepProgress, $pathway, $stepPage);
+        if ($reason !== null) {
+            $lockedPages[$stepPage] = $reason;
+        }
+    }
+    if (isset($lockedPages[$activePage])) {
+        $_SESSION['flash_notice'] = $lockedPages[$activePage];
+        mentora_redirect('applicant/' . $pathway . '/overview.php');
+    }
+}
+
 // Active / Busy / Offline, chosen on the Profile page ($chosenPresence); Offline automatically when they're away
 // or signed out ($presence, what others see; see mentora_effective_presence()).
 $presenceLabels = ['active' => 'Active', 'busy' => 'Busy', 'offline' => 'Offline'];
@@ -243,7 +261,7 @@ $now = new DateTimeImmutable(
                         ? 'aria-current="page"'
                         : '' ?>>
 
-                    <?= $e($label) ?>
+                    <?= $e($label) ?><?php if (isset($lockedPages[$file])): ?> <span title="<?= $e($lockedPages[$file]) ?>"><span aria-hidden="true">🔒</span><span class="sr-only">(locked)</span></span><?php endif; ?>
 
                 </a>
 

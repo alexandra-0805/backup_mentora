@@ -6,8 +6,8 @@
  *
  *   Application       applications row (the qualifications form or resume)
  *   Screening         employees: the AI-supported review + HR's decision (applications.status "approved")
- *   Evaluation        latest evaluations row: "published" = complete, otherwise in review
- *   Interview & offer complete once the evaluation is published and training or a department has started
+ *   Evaluation        any published evaluation = complete, otherwise in review
+ *   Interview & offer applications.offer_accepted_at (HR records it in admin/screening.php)
  *   Training          training_records: modules completed / total, or status "completed"
  *   AI assessment     interns: ai_assessments after training (their agent handles them from here)
  *   Department/Team   users.department_id
@@ -15,7 +15,9 @@
  *
  * Interns: Application -> Core training -> AI assessment -> Evaluation -> Team assignment -> Task reporting.
  * Employees: Application -> Screening -> Evaluation -> Interview & offer -> Training -> Department.
- * Each step is "done", "current" (the first step not done yet) or "upcoming".
+ * Each step is "done", "current" (the first step not done yet) or "upcoming". The order is strict: a step is done
+ * only when every step before it is done too, even if its own record already exists. Pages and saves for a later
+ * step are stopped with mentora_step_blocked(); the database stops them too (includes/step_rules.php).
  */
 
 declare(strict_types=1);
@@ -34,7 +36,7 @@ function mentora_hiring_progress(PDO $pdo, array $user, string $pathway): array
     $application = $evaluation = $training = $department = $assessment = null;
     $screened = false;
     if ($userId > 0) {
-        $query = $pdo->prepare('SELECT required_hours, status, created_at FROM applications WHERE user_id = ? ORDER BY id DESC LIMIT 1');
+        $query = $pdo->prepare('SELECT required_hours, status, offer_accepted_at, created_at FROM applications WHERE user_id = ? ORDER BY id DESC LIMIT 1');
         $query->execute([$userId]);
         $application = $query->fetch() ?: null;
 
@@ -46,7 +48,7 @@ function mentora_hiring_progress(PDO $pdo, array $user, string $pathway): array
         $query->execute([$userId]);
         $assessment = $query->fetch() ?: null;
 
-        $query = $pdo->prepare('SELECT score, status, updated_at FROM evaluations WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1');
+        $query = $pdo->prepare('SELECT score, status, updated_at FROM evaluations WHERE user_id = ? ORDER BY status = "published" DESC, updated_at DESC, id DESC LIMIT 1');
         $query->execute([$userId]);
         $evaluation = $query->fetch() ?: null;
 
@@ -81,7 +83,9 @@ function mentora_hiring_progress(PDO $pdo, array $user, string $pathway): array
     $modulesDone = (int) ($training['modules_completed'] ?? 0);
     $modulesTotal = count(mentora_training_modules($pathway));
     $trainingStarted = $training !== null;
-    $trainingDone = $trainingStarted && (($training['status'] ?? '') === 'completed' || $modulesDone >= $modulesTotal);
+    // Same rule as the database (includes/step_rules.php).
+    $recordTotal = (int) ($training['modules_total'] ?? 0);
+    $trainingDone = $trainingStarted && (($training['status'] ?? '') === 'completed' || ($recordTotal > 0 && $modulesDone >= $recordTotal));
     $trainingDetail = match (true) {
         $trainingDone => 'All ' . $modulesTotal . ' modules done',
         ($training['status'] ?? '') === 'on_hold' => 'On hold · ' . $modulesDone . ' of ' . $modulesTotal,
@@ -120,9 +124,9 @@ function mentora_hiring_progress(PDO $pdo, array $user, string $pathway): array
         $decision = (string) ($application['status'] ?? '');
         $steps[] = [
             'label' => 'Screening',
-            'done' => $decision === 'approved',
+            'done' => $decision === 'approved' && $screened,
             'detail' => match (true) {
-                $decision === 'approved' => 'Accepted by HR',
+                $decision === 'approved' && $screened => 'Accepted by HR',
                 $decision === 'rejected' => 'Not selected this time',
                 $screened => 'Reviewed · with HR',
                 $applicationDone => 'AI review in progress',
@@ -131,9 +135,7 @@ function mentora_hiring_progress(PDO $pdo, array $user, string $pathway): array
             'href' => 'overview.php',
         ];
         $steps[] = ['label' => 'Evaluation', 'done' => $evaluationDone, 'detail' => $evaluationDetail, 'href' => 'evaluation.php'];
-        // There is no separate interview record: the offer counts as made once the published
-        // evaluation is followed by training or a department assignment.
-        $offerDone = $evaluationDone && ($trainingStarted || $departmentDone);
+        $offerDone = !empty($application['offer_accepted_at']);
         $steps[] = [
             'label' => 'Interview & offer',
             'done' => $offerDone,
@@ -144,11 +146,11 @@ function mentora_hiring_progress(PDO $pdo, array $user, string $pathway): array
         $steps[] = ['label' => 'Department', 'done' => $departmentDone, 'detail' => $departmentDetail, 'href' => 'department.php'];
     }
 
-    // The first step that isn't done is the current one; everything after it is upcoming.
+    // The first step that isn't done is the current one; everything after it is upcoming, whatever its own record says.
     $doneCount = 0;
     $current = null;
     foreach ($steps as $index => $step) {
-        if ($step['done']) {
+        if ($step['done'] && $current === null) {
             $steps[$index]['state'] = 'done';
             $doneCount++;
         } elseif ($current === null) {
@@ -156,6 +158,7 @@ function mentora_hiring_progress(PDO $pdo, array $user, string $pathway): array
             $current = $steps[$index] + ['number' => $index + 1];
         } else {
             $steps[$index]['state'] = 'upcoming';
+            $steps[$index]['detail'] = 'After ' . $steps[$index - 1]['label'];
         }
         unset($steps[$index]['done']);
     }
@@ -169,6 +172,54 @@ function mentora_hiring_progress(PDO $pdo, array $user, string $pathway): array
         'percent' => (int) round($doneCount / count($steps) * 100),
         'hasAccount' => $userId > 0,
     ];
+}
+
+/**
+ * Why $step can't happen yet for this person ("Finish Evaluation first."), or null when they have reached it.
+ * $afterStep: the step itself must be done too, not only reached.
+ */
+function mentora_step_blocked(PDO $pdo, int $userId, string $pathway, string $step, bool $afterStep = false): ?string
+{
+    $query = $pdo->prepare('SELECT id, department_id, created_at FROM users WHERE id = ?');
+    $query->execute([$userId]);
+    $progress = mentora_hiring_progress($pdo, $query->fetch() ?: ['id' => $userId], mentora_pathway_folder($pathway));
+
+    return mentora_progress_blocked($progress, $step, $afterStep);
+}
+
+/** The same, from progress that was already worked out. */
+function mentora_progress_blocked(array $progress, string $step, bool $afterStep = false): ?string
+{
+    $state = array_column($progress['steps'], 'state', 'label')[$step] ?? 'upcoming';
+
+    return $state === 'done' || ($state === 'current' && !$afterStep)
+        ? null
+        : 'Steps go in order. Finish “' . ($progress['current']['label'] ?? $step) . '” first.';
+}
+
+/**
+ * Workspace pages that open only at their step: page => [step, the step must be done].
+ * The end-of-day report (reporting.php) isn't here: it's open every day, at every step.
+ */
+const MENTORA_PAGE_STEPS = [
+    'intern' => [
+        'training.php' => ['Core training', false],
+        'evaluation.php' => ['Evaluation', false],
+        'team-agent.php' => ['Team assignment', false],
+    ],
+    'employee' => [
+        'evaluation.php' => ['Evaluation', false],
+        'training.php' => ['Training', false],
+        'department.php' => ['Department', false],
+    ],
+];
+
+/** Why this workspace page is still locked, or null when it's open. */
+function mentora_page_locked(array $progress, string $folder, string $page): ?string
+{
+    $rule = MENTORA_PAGE_STEPS[$folder][$page] ?? null;
+
+    return $rule ? mentora_progress_blocked($progress, $rule[0], $rule[1]) : null;
 }
 
 /** Print the progress card (the timeline). Steps link to the page each one is about. */

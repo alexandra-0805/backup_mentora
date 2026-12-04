@@ -1,0 +1,3 @@
+# Automated tests, only run from the command line. Never served over the web.
+Options -Indexes
+Require all denied
