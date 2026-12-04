@@ -723,3 +723,43 @@ body.workspace-dark-mode .combo-toggle:hover {
     background: rgba(143, 239, 218, 0.1);
     color: var(--mentora-mint, #8fefda);
 }
+/* Sidebar: a step the person hasn't reached yet (includes/applicant_layout.php). Grey text, not a link, no hover.
+   When the step opens it becomes a normal link again, with the usual color and hover. */
+.admin-nav a.is-locked,
+.admin-nav a.is-locked:hover {
+    background: none;
+    box-shadow: none;
+    color: rgba(217, 238, 235, 0.4);
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* Overview pages: steps not reached yet (applicant/{employee,intern}/overview.php). Grey text and a grey
+   "Upcoming" badge, no hover effect, like the locked pages in the sidebar. Normal again once the step opens. */
+.status-list li.is-locked,
+.status-list li.is-locked:hover,
+.checklist li.is-locked,
+.checklist li.is-locked:hover {
+    color: #a3b1b0;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.badge.locked,
+.badge.locked:hover {
+    background: #eef2f2;
+    color: #93a3a2;
+}
+
+body.workspace-dark-mode .status-list li.is-locked,
+body.workspace-dark-mode .status-list li.is-locked:hover,
+body.workspace-dark-mode .checklist li.is-locked,
+body.workspace-dark-mode .checklist li.is-locked:hover {
+    color: rgba(255, 255, 255, 0.35);
+}
+
+body.workspace-dark-mode .badge.locked,
+body.workspace-dark-mode .badge.locked:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.4);
+}

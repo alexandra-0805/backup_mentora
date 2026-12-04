@@ -155,14 +155,14 @@ $certificate = $signedIn ? mentora_training_certificate($pdo, $userId) : null;
             <?php foreach ($modules as $key => [$title, $duration]):
                 $isDone = isset($done[$key]);
                 $isOpen = mentora_module_unlocked($modules, array_keys($done), $key); ?>
-                <tr class="<?= $isOpen ? '' : 'module-row-locked' ?>">
+                <tr<?= $isOpen ? '' : ' class="module-row-locked" title="Finish the module before it to unlock"' ?>>
                     <td>
                         <?php if ($isOpen): ?><a class="module-link"
                             href="module.php?m=<?= mentora_h($key) ?>"><?= mentora_h($title) ?></a><?php else: ?><?= mentora_h($title) ?><?php endif; ?><?= $isDone
                                 ? '<br><small>Done ' . date('d M Y', strtotime($done[$key])) . (isset($quizScores[$key]) ? ' · quiz ' . (int) $quizScores[$key] . '%' : '') . '</small>'
                                 : '' ?></td>
                     <td><?= $duration ?> hr</td>
-                    <td><span class="badge <?= $isDone ? '' : ($isOpen ? 'info' : 'warn') ?>"><?= $isDone ? 'Complete' : ($isOpen ? 'In progress' : 'Locked') ?></span>
+                    <td><span class="badge <?= $isDone ? '' : ($isOpen ? 'info' : 'locked') ?>"><?= $isDone ? 'Complete' : ($isOpen ? 'In progress' : 'Locked') ?></span>
                     </td>
                     <td class="row-actions">
                         <?php if ($isDone): ?><a class="admin-btn" href="module.php?m=<?= mentora_h($key) ?>"><?= mentora_icon('view') ?>Review</a>

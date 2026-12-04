@@ -187,11 +187,11 @@ $now = new DateTimeImmutable(
 
     <link
         rel="stylesheet"
-        href="../../assets/css/applicant.css?v=12">
+        href="../../assets/css/applicant.css?v=14">
 
     <link
         rel="stylesheet"
-        href="../../assets/css/settings.css?v=45">
+        href="../../assets/css/settings.css?v=46">
 
     <link
         rel="stylesheet"
@@ -254,6 +254,12 @@ $now = new DateTimeImmutable(
 
             <?php foreach ($nav as $file => [$label]): ?>
 
+                <?php if (isset($lockedPages[$file])): ?>
+                    <?php // A step they haven't reached: shown in grey, not a link (applicant.css .is-locked); the tooltip says why. ?>
+                    <a class="is-locked" role="link" aria-disabled="true" aria-label="<?= $e($label) ?> (locked)" title="<?= $e($lockedPages[$file]) ?>"><?= $e($label) ?></a>
+                    <?php continue; ?>
+                <?php endif; ?>
+
                 <a
                     class="<?= $activePage === $file ? 'active' : '' ?>"
                     href="<?= $e($file) ?>"
@@ -261,7 +267,7 @@ $now = new DateTimeImmutable(
                         ? 'aria-current="page"'
                         : '' ?>>
 
-                    <?= $e($label) ?><?php if (isset($lockedPages[$file])): ?> <span title="<?= $e($lockedPages[$file]) ?>"><span aria-hidden="true">🔒</span><span class="sr-only">(locked)</span></span><?php endif; ?>
+                    <?= $e($label) ?>
 
                 </a>
 

@@ -2084,26 +2084,39 @@ body.workspace-dark-mode .document-add-form {
     border-color: rgba(255, 255, 255, 0.12);
 }
 
-/* ---------- Self-study order: locked modules ---------- */
+/* ---------- Self-study order: locked modules ----------
+   Grey, with no hover effect, like the locked steps on the overview (applicant.css .is-locked).
+   A module gets its normal colors back once it opens. */
 .admin-btn.is-locked {
-    cursor: not-allowed;
-    opacity: .55;
     background: transparent;
+    border-color: #e1e8e8;
+    color: #a3b1b0;
+    cursor: not-allowed;
     pointer-events: none;
 }
 
-.module-row-locked td {
-    color: var(--workspace-muted, #6e6e73);
+.admin-table tbody tr.module-row-locked td,
+.admin-table tbody tr.module-row-locked:hover td {
+    background: none;
+    color: #a3b1b0;
+    cursor: not-allowed;
+}
+
+body.workspace-dark-mode .admin-btn.is-locked {
+    border-color: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.35);
+}
+
+body.workspace-dark-mode .admin-table tbody tr.module-row-locked td,
+body.workspace-dark-mode .admin-table tbody tr.module-row-locked:hover td {
+    background: none;
+    color: rgba(255, 255, 255, 0.35);
 }
 
 .module-locked {
     display: grid;
     justify-items: start;
     gap: 10px;
-}
-
-.module-locked .module-lock {
-    font-size: 28px;
 }
 
 /* Sign out (sidebar bottom): bracket-and-arrow icon + label. */

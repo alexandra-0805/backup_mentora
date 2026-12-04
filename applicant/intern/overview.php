@@ -35,9 +35,9 @@ $progress = mentora_hiring_progress($pdo, $currentUser, 'intern');
       [$badgeClass, $badgeText] = match ($step['state']) {
         'done' => ['', $step['label'] === 'Team assignment' ? $step['detail'] : 'Complete'],
         'current' => [' info', $step['detail']],
-        default => [' warn', '🔒 Upcoming'],
+        default => [' locked', 'Upcoming'], // grey, like the locked pages in the sidebar (applicant.css .is-locked)
       }; ?>
-      <li><span><?= $index + 1 ?>. <?= htmlspecialchars($step['label']) ?></span><span class="badge<?= $badgeClass ?>"><?= htmlspecialchars($badgeText) ?></span></li>
+      <li<?= $step['state'] === 'upcoming' ? ' class="is-locked" title="Opens when you reach this step"' : '' ?>><span><?= $index + 1 ?>. <?= htmlspecialchars($step['label']) ?></span><span class="badge<?= $badgeClass ?>"><?= htmlspecialchars($badgeText) ?></span></li>
     <?php endforeach; ?>
   </ul>
 </section>

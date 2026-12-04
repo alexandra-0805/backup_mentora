@@ -94,7 +94,7 @@ $letters = ['A', 'B', 'C', 'D'];
         <p><?= mentora_h($content['summary'] ?? '') ?></p>
     </div>
     <div class="admin-actions">
-        <span class="badge <?= $progress ? '' : ($unlocked ? 'info' : 'warn') ?>"><?= $progress
+        <span class="badge <?= $progress ? '' : ($unlocked ? 'info' : 'locked') ?>"><?= $progress
             ? 'Complete' . ($progress['quiz_score'] !== null ? ' · ' . (int) $progress['quiz_score'] . '%' : '')
             : ($unlocked ? 'In progress' : 'Locked') ?></span>
     </div>
@@ -102,7 +102,6 @@ $letters = ['A', 'B', 'C', 'D'];
 <?= mentora_flash_html() ?>
 <?php if (!$unlocked): ?>
     <section class="pathway-card module-locked">
-        <span class="module-lock" aria-hidden="true">🔒</span>
         <h3>This module is locked</h3>
         <p>Modules open one at a time. Finish “<?= mentora_h($modules[$blocker][0]) ?>” and pass its quiz to unlock the next one.</p>
         <a class="admin-btn primary" href="module.php?m=<?= mentora_h($blocker) ?>">Go to <?= mentora_h($modules[$blocker][0]) ?></a>
@@ -185,7 +184,7 @@ $letters = ['A', 'B', 'C', 'D'];
                 href="module.php?m=<?= mentora_h($previous) ?>">← <?= mentora_h($modules[$previous][0]) ?></a><?php else: ?><span></span><?php endif; ?>
             <?php if ($next && $nextOpen): ?><a class="admin-btn primary"
                 href="module.php?m=<?= mentora_h($next) ?>"><?= mentora_h($modules[$next][0]) ?> →</a>
-            <?php elseif ($next): ?><span class="admin-btn is-locked" aria-disabled="true">🔒 <?= mentora_h($modules[$next][0]) ?> · pass this quiz to unlock</span>
+            <?php elseif ($next): ?><span class="admin-btn is-locked" aria-disabled="true"><?= mentora_h($modules[$next][0]) ?> · pass this quiz to unlock</span>
             <?php else: ?><a class="admin-btn primary"
                 href="training.php<?= $allDone ? '#certificate' : '' ?>"><?= $allDone ? 'Get your certificate' : 'Back to training' ?></a><?php endif; ?>
         </div>
