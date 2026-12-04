@@ -2,7 +2,7 @@
 
 /**
  * Score one evaluation (agents and HR): a 1-5 rating per criterion (overall score = average),
- * strengths, improvements and next steps. "Save draft" keeps it private; "Publish" shows it to the
+ * and optional strengths, improvements and agreed next steps. "Save draft" keeps it private; "Publish" shows it to the
  * intern / employee (their Evaluation page) and notifies them.
  *   individual_evaluation.php          list of evaluations to review
  *   individual_evaluation.php?id=7     score one
@@ -10,6 +10,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../config/db.php'; // $pdo (workflow.php loads it too; listed here so the editor sees it)
 require_once __DIR__ . '/../includes/workflow.php';
 require_once __DIR__ . '/../includes/hiring_progress.php';
 
@@ -42,14 +43,16 @@ if (mentora_is_post()) {
     $strengths = mb_substr(trim((string) ($_POST['strengths'] ?? '')), 0, 4000);
     $improvements = mb_substr(trim((string) ($_POST['improvements'] ?? '')), 0, 4000);
     $nextSteps = mb_substr(trim((string) ($_POST['next_steps'] ?? '')), 0, 255);
-    // Publishing, or saving one that's already published (it stays published), needs a complete evaluation.
+    // Each field is optional (criteria ratings, strengths, areas for improvement, agreed next steps), but publishing,
+    // or saving one that's already published, needs at least one of them. Drafts can be empty.
+    // The overall score is the average of the criteria that were rated (none rated: no score).
     $wasPublished = $evaluation['status'] === 'published';
-    if (($publish || $wasPublished) && (count($ratings) < count($criteria) || $strengths === '' || $improvements === '' || $nextSteps === '')) {
+    if (($publish || $wasPublished) && !$ratings && $strengths === '' && $improvements === '' && $nextSteps === '') {
         $_SESSION['evaluation_draft'] = compact('ratings', 'strengths', 'improvements', 'nextSteps') + ['id' => $id];
         mentora_flash(
             $wasPublished
-                ? 'A published evaluation must keep a rating for every criterion and its strengths, improvements and next steps.'
-                : 'To publish, rate every criterion and fill in strengths, improvements and next steps.',
+                ? 'A published evaluation must keep at least one rating or comment.'
+                : 'To publish, rate at least one criterion or write a comment (strengths, areas for improvement or next steps).',
             'error'
         );
         mentora_redirect('agent/individual_evaluation.php?id=' . $id);
@@ -81,15 +84,22 @@ if (mentora_is_post()) {
         mentora_notify_roles($pdo, ['admin'], 'Interview & offer: ' . trim($evaluation['first_name'] . ' ' . $evaluation['last_name']),
             'Their evaluation is published. Interview them, then record the accepted offer.', 'admin/screening.php?view=accepted#r' . (int) $evaluation['user_id']);
     }
+    // Interns: the published evaluation sends them to Department candidates -> Interns to place, for their team.
+    $readyForTeam = $publish && !$wasPublished && mentora_pathway_folder($evaluation['pathway']) === 'intern';
+    if ($readyForTeam) {
+        require_once __DIR__ . '/../includes/intern_placement.php';
+        mentora_notify_intern_ready_for_team($pdo, (int) $evaluation['user_id'], (int) $me['id']);
+    }
     if ($publish) {
         mentora_notify(
             $pdo,
             (int) $evaluation['user_id'],
             'Your ' . mb_strtolower($evaluation['review_type']) . ' is ready',
-            'Overall score ' . mentora_hours($score) . ' / 5. Open it to see your feedback and next steps.',
+            ($score !== null ? 'Overall score ' . mentora_hours($score) . ' / 5. ' : '') . 'Open it to see your results.',
             'applicant/' . mentora_pathway_folder($evaluation['pathway']) . '/evaluation.php?id=' . $id
         );
-        mentora_flash('Evaluation published. ' . $evaluation['first_name'] . ' can see it now.');
+        mentora_flash('Evaluation published. ' . $evaluation['first_name'] . ' can see it now.'
+            . ($readyForTeam ? ' They’re now in Department candidates → Interns to place, to assign their department.' : ''));
     } else {
         mentora_flash('Draft saved. ' . $evaluation['first_name'] . ' won’t see it until you publish.');
     }
@@ -171,15 +181,14 @@ if (!$evaluation):
         <?= mentora_flash_html() ?>
         <section class="admin-panel">
             <h2>Performance scoring</h2>
-            <p class="panel-subtitle">Rate each criterion from 1 (needs development) to 5 (excellent). The overall score is the average<?= $evaluation['score'] !== null
+            <p class="panel-subtitle">Rate each criterion from 1 (needs development) to 5 (excellent), or leave it “Not rated”. Each field is optional, but publishing needs at least one rating or comment. The overall score is the average of the rated ones<?= $evaluation['score'] !== null
                 ? ': currently <strong>' . mentora_hours($evaluation['score']) . ' / 5</strong>'
                 : '' ?>.</p>
-            <table class="admin-table"><thead><tr><th>Criterion</th><th>Weight</th><th>Rating</th></tr></thead><tbody>
+            <table class="admin-table"><thead><tr><th>Criterion</th><th>Rating</th></tr></thead><tbody>
                 <?php foreach ($criteria as $index => $criterion): $current = (int) ($saved[$criterion] ?? 0); ?>
                     <tr>
                         <td><label for="rating-<?= $index ?>"><?= mentora_h($criterion) ?></label>
                         </td>
-                        <td><?= round(100 / count($criteria)) ?>%</td>
                         <td><select id="rating-<?= $index ?>" name="rating[<?= $index ?>]"><option value="">Not rated</option>
                                 <?php for ($r = 5; $r >= 1; $r--): ?>
                                 <option value="<?= $r ?>"<?= $current === $r ? ' selected' : '' ?>><?= $r ?> / 5</option>
@@ -193,13 +202,13 @@ if (!$evaluation):
             <h2>Feedback & development plan</h2>
             <div class="form-grid">
                 <div class="field">
-                    <label for="strengths">Strengths *</label><textarea id="strengths" name="strengths" rows="4" maxlength="4000"><?= mentora_h($evaluation['strengths'] ?? '') ?></textarea>
+                    <label for="strengths">Strengths (optional)</label><textarea id="strengths" name="strengths" rows="4" maxlength="4000"><?= mentora_h($evaluation['strengths'] ?? '') ?></textarea>
                 </div>
                 <div class="field">
-                    <label for="improvements">Areas for improvement *</label><textarea id="improvements" name="improvements" rows="4" maxlength="4000"><?= mentora_h($evaluation['improvements'] ?? '') ?></textarea>
+                    <label for="improvements">Areas for improvement (optional)</label><textarea id="improvements" name="improvements" rows="4" maxlength="4000"><?= mentora_h($evaluation['improvements'] ?? '') ?></textarea>
                 </div>
                 <div class="field full">
-                    <label for="next_steps">Agreed next steps *</label><input id="next_steps" name="next_steps" maxlength="255" value="<?= mentora_h($evaluation['next_steps'] ?? '') ?>"></div>
+                    <label for="next_steps">Agreed next steps (optional)</label><input id="next_steps" name="next_steps" maxlength="255" value="<?= mentora_h($evaluation['next_steps'] ?? '') ?>"></div>
             </div>
         </section>
     </form>

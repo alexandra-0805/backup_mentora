@@ -43,6 +43,9 @@ $navCounts = [
     'applications.php' => (int) $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'applicant' AND status = 'pending'")->fetchColumn(),
     'consolidated_report.php' => (int) $pdo->query("SELECT COUNT(*) FROM agent_reports WHERE status = 'submitted'")->fetchColumn(),
 ];
+// Interns whose evaluation is published and who are waiting for a department (Screening -> Interns to place).
+require_once __DIR__ . '/intern_placement.php';
+$navCounts['intern_list.php'] = mentora_interns_to_place_count($pdo);
 
 $adminNav = [
     'dashboard.php'              => 'Dashboard', // screening.php (AI screening) opens from the Dashboard button, so it isn't listed

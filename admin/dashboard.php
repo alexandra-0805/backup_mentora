@@ -98,6 +98,10 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 18 ? 'Good afternoon' : 'Good
         <div class="notice-row">
             <span><a href="screening.php?view=review">Applications for HR review</a><br><small><?= $screening['flagged'] ?> flagged unsuitable</small></span><b class="badge <?= $screening['review'] ? 'info' : '' ?>"><?= $screening['review'] ?></b>
         </div>
+        <?php $internsToPlace = mentora_interns_to_place_count($pdo); // includes/intern_placement.php (loaded by the admin layout) ?>
+        <div class="notice-row">
+            <span><a href="screening.php?view=interns">Interns to place in a department</a><br><small>Evaluation published · waiting for their team</small></span><b class="badge <?= $internsToPlace ? 'warn' : '' ?>"><?= $internsToPlace ?></b>
+        </div>
         <div class="notice-row">
             <span><a href="intern_reports.php">Agent reports · interns ready to employ</a></span><b class="badge <?= $agentReportsWaiting ? 'warn' : '' ?>"><?= $agentReportsWaiting ?> · <?= $readyInterns ?></b>
         </div>

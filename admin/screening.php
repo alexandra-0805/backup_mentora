@@ -13,6 +13,16 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/screening.php';
 require_once __DIR__ . '/../includes/hiring_progress.php';
+require_once __DIR__ . '/../includes/intern_placement.php';
+
+// Interns to place: interns whose evaluation is published, waiting for HR or an agent to assign their department.
+if (mentora_is_post() && ($_POST['action'] ?? '') === 'place_intern') {
+    $admin = mentora_post_user(['admin'], 'admin/screening.php?view=interns');
+    $userId = (int) ($_POST['user_id'] ?? 0);
+    [$saved, $message] = mentora_place_intern($pdo, $admin, $userId, (int) ($_POST['department_id'] ?? 0));
+    mentora_flash($message, $saved ? 'success' : 'error');
+    mentora_redirect('admin/screening.php?view=interns' . ($saved ? '' : '#i' . $userId));
+}
 
 if (mentora_is_post()) {
     $view = isset(MENTORA_SCREENING_VIEWS[$_POST['view'] ?? '']) ? $_POST['view'] : 'suitable';
@@ -118,9 +128,10 @@ $pageTitle = 'Screening';
 $activePage = 'dashboard.php'; // not in the sidebar; highlight the Dashboard it's opened from
 require __DIR__ . '/../includes/admin_layout.php';
 
-$view = isset(MENTORA_SCREENING_VIEWS[$_GET['view'] ?? '']) ? $_GET['view'] : 'suitable';
+$view = ($_GET['view'] ?? '') === 'interns' ? 'interns' : (isset(MENTORA_SCREENING_VIEWS[$_GET['view'] ?? '']) ? $_GET['view'] : 'suitable');
 $counts = mentora_screening_counts($pdo);
-$rows = mentora_screening_rows($pdo, $view);
+$interns = mentora_interns_to_place($pdo);
+$rows = $view === 'interns' ? [] : mentora_screening_rows($pdo, $view);
 $unscreened = mentora_unscreened_employees($pdo);
 $departments = mentora_departments($pdo);
 $gaps = mentora_department_skill_map($pdo);
@@ -141,6 +152,7 @@ $lackingTotal = array_sum(array_map(static fn($d) => count($d['lacking']), $gaps
     <a class="metric-card" href="?view=suitable"><small>Suitable</small><strong><?= $counts['suitable'] ?></strong><span>Fill lacking skills · waiting</span></a>
     <a class="metric-card" href="?view=review"><small>For review</small><strong><?= $counts['review'] ?></strong><span><?= $counts['flagged'] ?> flagged unsuitable</span></a>
     <a class="metric-card" href="?view=accepted"><small>Accepted</small><strong><?= $counts['accepted'] ?></strong><span>In evaluation, training or a team</span></a>
+    <a class="metric-card" href="?view=interns"><small>Interns to place</small><strong><?= count($interns) ?></strong><span>Evaluated · waiting for a department</span></a>
     <div class="metric-card"><small>Lacking skills</small><strong><?= $lackingTotal ?></strong><span>Across <?= count($gaps) ?> departments</span></div>
 </div>
 <p class="notice">Review engine: <strong><?= mentora_h(mentora_ai_model_label()) ?></strong>. <?= mentora_ai_model_enabled()
@@ -160,15 +172,24 @@ $lackingTotal = array_sum(array_map(static fn($d) => count($d['lacking']), $gaps
     <?php foreach (MENTORA_SCREENING_VIEWS as $key => [$label]): ?>
         <a href="?view=<?= $key ?>"<?= $key === $view ? ' aria-current="page"' : '' ?>><?= mentora_h($label) ?><b><?= $counts[$key] ?></b></a>
     <?php endforeach; ?>
+    <a href="?view=interns"<?= $view === 'interns' ? ' aria-current="page"' : '' ?>>Interns to place<b><?= count($interns) ?></b></a>
 </nav>
-<p class="panel-subtitle"><?= mentora_h(MENTORA_SCREENING_VIEWS[$view][1]) ?>.</p>
-<?php if (!$rows): ?>
-    <section class="admin-panel"><p class="panel-subtitle">No candidates here yet. Applications appear as soon as they are reviewed.</p></section>
+<?php if ($view === 'interns'): ?>
+    <p class="panel-subtitle">Interns land here automatically once their evaluation is published. Review their profile and assign the department they belong to; a department is suggested from their skills. Agents see the same list in Department candidates.</p>
+    <?php if (!$interns): ?>
+        <section class="admin-panel"><p class="panel-subtitle">No interns waiting for a department. You’re notified when an intern’s evaluation is published.</p></section>
+    <?php endif; ?>
+    <?php foreach ($interns as $intern) { mentora_render_placement_card($intern, $departments, null, '../agent/'); } ?>
+<?php else: ?>
+    <p class="panel-subtitle"><?= mentora_h(MENTORA_SCREENING_VIEWS[$view][1]) ?>.</p>
+    <?php if (!$rows): ?>
+        <section class="admin-panel"><p class="panel-subtitle">No candidates here yet. Applications appear as soon as they are reviewed.</p></section>
+    <?php endif; ?>
+    <?php foreach ($rows as $row) {
+        // Accepted people: where they are now, for the next button (offer, then department).
+        $steps = $row['application_status'] === 'approved' ? mentora_hiring_progress($pdo, ['id' => $row['user_id'], 'department_id' => $row['assigned_department_id']], 'employee') : null;
+        mentora_render_screening_card($row, 'admin', $departments, $steps);
+    } ?>
 <?php endif; ?>
-<?php foreach ($rows as $row) {
-    // Accepted people: where they are now, for the next button (offer, then department).
-    $steps = $row['application_status'] === 'approved' ? mentora_hiring_progress($pdo, ['id' => $row['user_id'], 'department_id' => $row['assigned_department_id']], 'employee') : null;
-    mentora_render_screening_card($row, 'admin', $departments, $steps);
-} ?>
 <?php mentora_render_skill_gaps($gaps); ?>
 <?php require __DIR__ . '/../includes/admin_footer.php'; ?>

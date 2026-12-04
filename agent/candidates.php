@@ -9,9 +9,21 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../config/db.php'; // $pdo (screening.php loads it too; listed here so the editor sees it)
 require_once __DIR__ . '/../includes/screening.php';
+require_once __DIR__ . '/../includes/intern_placement.php';
+require_once __DIR__ . '/../includes/hiring_progress.php';
 
-$views = ['suitable' => 'Suitable', 'review' => 'For review', 'accepted' => 'Accepted'];
+$views = ['suitable' => 'Suitable', 'review' => 'For review', 'accepted' => 'Accepted', 'interns' => 'Interns to place'];
+
+// Interns whose evaluation is published land here on their own; an agent assigns the department they belong to.
+if (mentora_is_post() && ($_POST['action'] ?? '') === 'place_intern') {
+    $me = mentora_post_user(['agent', 'admin'], 'agent/candidates.php?view=interns');
+    $userId = (int) ($_POST['user_id'] ?? 0);
+    [$saved, $message] = mentora_place_intern($pdo, $me, $userId, (int) ($_POST['department_id'] ?? 0));
+    mentora_flash($message, $saved ? 'success' : 'error');
+    mentora_redirect('agent/candidates.php?view=interns' . ($saved ? '' : '#i' . $userId));
+}
 
 if (mentora_is_post()) {
     $me = mentora_post_user(['agent', 'admin'], 'agent/candidates.php');
@@ -54,8 +66,13 @@ $isAdmin = $me['role'] === 'admin';
 $scope = $isAdmin || $myDepartmentId === 0 ? null : $myDepartmentId;
 $view = isset($views[$_GET['view'] ?? '']) ? $_GET['view'] : 'suitable';
 $counts = mentora_screening_counts($pdo, $scope);
-$rows = mentora_screening_rows($pdo, $view, $scope);
+$interns = mentora_interns_to_place($pdo);
+$counts['interns'] = count($interns);
+$rows = $view === 'interns' ? [] : mentora_screening_rows($pdo, $view, $scope);
 $gaps = mentora_department_skill_map($pdo);
+if ($scope !== null) { // the ones suggested for the agent's own department first
+    usort($interns, static fn(array $a, array $b): int => ((int) ($b['suggested']['id'] ?? 0) === $scope) <=> ((int) ($a['suggested']['id'] ?? 0) === $scope));
+}
 ?>
 <div class="admin-heading">
     <div>
@@ -75,9 +92,18 @@ $gaps = mentora_department_skill_map($pdo);
         <a href="?view=<?= $key ?>"<?= $key === $view ? ' aria-current="page"' : '' ?>><?= $label ?><b><?= $counts[$key] ?></b></a>
     <?php endforeach; ?>
 </nav>
-<?php if (!$rows): ?>
-    <section class="admin-panel"><p class="panel-subtitle">No candidates here. You’re notified as soon as screening finds a suitable one for your department.</p></section>
+<?php if ($view === 'interns'): ?>
+    <p class="panel-subtitle">Interns land here automatically once their evaluation is published. Review their profile and assign the department they belong to; a department is suggested from their skills.</p>
+    <?php if (!$interns): ?>
+        <section class="admin-panel"><p class="panel-subtitle">No interns waiting for a department. You’re notified when an intern’s evaluation is published.</p></section>
+    <?php endif; ?>
+    <?php $departmentList = mentora_departments($pdo); ?>
+    <?php foreach ($interns as $intern) { mentora_render_placement_card($intern, $departmentList, $scope); } ?>
+<?php else: ?>
+    <?php if (!$rows): ?>
+        <section class="admin-panel"><p class="panel-subtitle">No candidates here. You’re notified as soon as screening finds a suitable one for your department.</p></section>
+    <?php endif; ?>
+    <?php foreach ($rows as $row) { mentora_render_screening_card($row, 'agent', []); } ?>
 <?php endif; ?>
-<?php foreach ($rows as $row) { mentora_render_screening_card($row, 'agent', []); } ?>
 <?php mentora_render_skill_gaps($scope !== null ? array_intersect_key($gaps, [$scope => true]) : $gaps, $scope !== null ? 'Your department’s skill gaps' : 'Department skill gaps'); ?>
 <?php require __DIR__ . '/../includes/admin_footer.php'; ?>

@@ -77,7 +77,9 @@ $candidateCountQuery = $pdo->prepare(
        AND r.department_id = (SELECT department_id FROM users WHERE id = ?)"
 );
 $candidateCountQuery->execute([(int) ($agentUser['id'] ?? 0)]);
-$navCounts = ['candidates.php' => (int) $candidateCountQuery->fetchColumn()];
+/* ...plus interns whose evaluation is published and who are waiting for a department (includes/intern_placement.php) */
+require_once __DIR__ . '/intern_placement.php';
+$navCounts = ['candidates.php' => (int) $candidateCountQuery->fetchColumn() + mentora_interns_to_place_count($pdo)];
 
 ?>
 

@@ -63,7 +63,7 @@ $offerText = match (true) {
     <div class="metric-card">
         <small>Overall evaluation</small><strong><?= $latest && $latest['score'] !== null
             ? mentora_hours($latest['score']) . ' / 5'
-            : 'Pending' ?></strong><span><?= $latest
+            : ($latest ? 'Not scored' : 'Pending') ?></strong><span><?= $latest
                 ? mentora_h($latest['review_type']) . ' · ' . date('d M Y', strtotime($latest['published_at'] ?? $latest['updated_at']))
                 : ($inReview ? 'In review' : 'Not started') ?></span>
     </div>
@@ -83,7 +83,7 @@ $offerText = match (true) {
                     <td><?= mentora_h($criterion) ?></td>
                     <td><?= $rating !== null ? $rating . ' / 5' : '— / 5' ?></td>
                     <td><?= $rating === null
-                        ? 'Awaiting evaluator notes'
+                        ? ($latest ? 'Not rated' : 'Awaiting evaluator notes') // ratings are optional once published
                         : ($rating >= 4 ? 'Strong' : ($rating === 3 ? 'Meets expectations' : 'Needs development')) ?></td>
                 </tr>
             <?php endforeach; ?>
@@ -92,9 +92,19 @@ $offerText = match (true) {
     <section class="pathway-card">
         <h3>Feedback & next steps</h3>
         <?php if ($latest): ?>
-            <p><strong>Strengths</strong><br><?= nl2br(mentora_h($latest['strengths'] ?: '—')) ?></p>
-            <p><strong>Areas for improvement</strong><br><?= nl2br(mentora_h($latest['improvements'] ?: '—')) ?></p>
-            <p><strong>Agreed next steps</strong><br><?= mentora_h($latest['next_steps'] ?: '—') ?></p>
+            <?php // All three are optional: each shows only when the evaluator wrote it. ?>
+            <?php if (!empty($latest['strengths'])): ?>
+            <p><strong>Strengths</strong><br><?= nl2br(mentora_h($latest['strengths'])) ?></p>
+            <?php endif; ?>
+            <?php if (!empty($latest['improvements'])): ?>
+            <p><strong>Areas for improvement</strong><br><?= nl2br(mentora_h($latest['improvements'])) ?></p>
+            <?php endif; ?>
+            <?php if (empty($latest['strengths']) && empty($latest['improvements']) && empty($latest['next_steps'])): ?>
+            <p class="panel-subtitle">No written feedback was added.</p>
+            <?php endif; ?>
+            <?php if (!empty($latest['next_steps'])): ?>
+            <p><strong>Agreed next steps</strong><br><?= mentora_h($latest['next_steps']) ?></p>
+            <?php endif; ?>
         <?php else: ?>
             <p>Your evaluation results and development feedback will appear here once published by your evaluator.</p>
         <?php endif; ?>
