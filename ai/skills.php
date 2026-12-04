@@ -167,12 +167,16 @@ function mentora_department_skill_map(PDO $pdo, bool $fresh = false): array
     }
 
     // What each active intern / employee in a department can do: their application plus their latest AI review.
+    // Applicants HR accepted for a department count there too, before their Department step
+    // sets users.department_id: their record is applications.planned_department_id until then.
     $members = $pdo->query(
-        "SELECT u.department_id, CONCAT_WS(' ', a.skills, a.desired_role, a.course, a.interest) AS profile,
+        "SELECT COALESCE(u.department_id, a.planned_department_id) AS department_id,
+                CONCAT_WS(' ', a.skills, a.desired_role, a.course, a.interest) AS profile,
                 (SELECT r.skills FROM ai_reviews r WHERE r.user_id = u.id ORDER BY r.id DESC LIMIT 1) AS reviewed_skills
          FROM users u
          LEFT JOIN applications a ON a.id = (SELECT MAX(id) FROM applications WHERE user_id = u.id)
-         WHERE u.role = 'applicant' AND u.status = 'active' AND u.department_id IS NOT NULL"
+         WHERE u.role = 'applicant' AND u.status = 'active'
+           AND (u.department_id IS NOT NULL OR (a.status = 'approved' AND a.planned_department_id IS NOT NULL))"
     )->fetchAll();
     foreach ($members as $member) {
         $departmentId = (int) $member['department_id'];

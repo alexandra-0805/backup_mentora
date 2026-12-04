@@ -1729,6 +1729,86 @@ body.workspace-dark-mode .review-form input {
     text-decoration: underline;
 }
 
+/* One page per step (TESDA-style): the sidebar lists the steps, the current one is highlighted,
+   opened ones get a tick. */
+.module-nav ol.module-steps {
+    list-style: none;
+    padding-left: 0;
+    gap: 2px;
+}
+
+.module-steps li a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 8px;
+}
+
+.module-steps li a::before {
+    content: "";
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(11, 98, 93, 0.35);
+    font-size: 9px;
+    line-height: 11px;
+    text-align: center;
+}
+
+.module-steps li.is-done a::before {
+    content: "✓";
+    border-color: var(--mentora-teal);
+    background: var(--mentora-teal);
+    color: #ffffff;
+}
+
+.module-steps li.is-current a {
+    background: rgba(11, 98, 93, 0.08);
+    color: var(--mentora-teal);
+    font-weight: 700;
+}
+
+.module-nav .module-steps li.is-current a:hover {
+    text-decoration: none;
+}
+
+/* Quiz still locked (not every lesson opened yet) */
+.module-steps li.is-locked a {
+    opacity: .55;
+}
+
+.module-steps li.is-locked small {
+    font-size: 10px;
+    font-weight: 400;
+}
+
+.quiz-lessons-left {
+    margin: 0;
+    padding-left: 20px;
+    display: grid;
+    gap: 4px;
+    font-size: 13px;
+}
+
+.module-progress {
+    display: grid;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--mentora-teal);
+}
+
+body.workspace-dark-mode .module-steps li.is-current a {
+    background: rgba(143, 239, 218, 0.08);
+    color: color-mix(in srgb, var(--mentora-teal) 35%, #ffffff);
+}
+
+body.workspace-dark-mode .module-progress {
+    color: color-mix(in srgb, var(--mentora-teal) 35%, #ffffff);
+}
+
 .module-body {
     display: grid;
     gap: 16px;
@@ -1857,6 +1937,37 @@ body.workspace-dark-mode .review-form input {
 .quiz-score.is-fail {
     background: #fff0ee;
     color: #a3483f;
+}
+
+/* Answers are locked after submitting (until "Retake quiz"). */
+.quiz-option:has(input:disabled) {
+    cursor: default;
+}
+
+.quiz-option:has(input:disabled):not(.is-answer, .is-chosen):hover {
+    background: transparent;
+}
+
+.quiz-history {
+    margin-top: 20px;
+}
+
+.quiz-history h4 {
+    margin: 0 0 8px;
+    font-size: 14px;
+}
+
+/* "Attempt #2 · 04 Dec 2026, 5:45 PM" above the score of the attempt being shown */
+.quiz-attempt-label {
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: .75;
+}
+
+/* The history row of the attempt shown above */
+.quiz-history tr.is-viewing td {
+    background: rgba(11, 98, 93, 0.06);
 }
 
 .module-pager {

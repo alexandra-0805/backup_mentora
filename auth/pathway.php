@@ -35,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mentora_apply_referral($pdo, (int) $user['id']);
         $_SESSION['flash_notice'] = $pathway === 'internship'
             ? 'Intern pathway chosen. Fill in the internship form, then your training starts right away.'
-            : 'Employee VA pathway chosen. Fill in the form or upload your resume for the AI-supported review.';
+            : 'Employee VA pathway chosen. Fill in the form or upload your resume for review.';
         mentora_redirect(mentora_form_path(['pathway' => $pathway]));
     }
 }
@@ -64,7 +64,7 @@ require __DIR__ . '/../includes/header.php';
                     </label>
                     <label>
                         <input type="radio" name="pathway" value="employee_va" required<?= $chosen === 'employee_va' ? ' checked' : '' ?>>
-                        <span><strong>Employee VA</strong><small>Professionals applying for a VA role. Fill the form or upload your resume; an AI-supported review matches you to the department that needs your skills.</small></span>
+                        <span><strong>Employee VA</strong><small>Professionals applying for a VA role. Fill the form or upload your resume; our review matches you to the department that needs your skills.</small></span>
                     </label>
                 </div>
             </fieldset>

@@ -107,7 +107,7 @@ function mentora_hiring_progress(PDO $pdo, array $user, string $pathway): array
         $hoursText = rtrim(rtrim(number_format($hours, 1, '.', ''), '0'), '.');
         $steps[] = ['label' => 'Core training', 'done' => $trainingDone, 'detail' => $trainingDetail, 'href' => 'training.php'];
         $steps[] = [
-            'label' => 'AI assessment',
+            'label' => 'Assessment',
             'done' => $assessment !== null,
             'detail' => $assessment !== null ? 'Reviewed with your agent' : ($trainingDone ? 'Being prepared' : 'After training'),
             'href' => 'training.php',
@@ -129,7 +129,7 @@ function mentora_hiring_progress(PDO $pdo, array $user, string $pathway): array
                 $decision === 'approved' && $screened => 'Accepted by HR',
                 $decision === 'rejected' => 'Not selected this time',
                 $screened => 'Reviewed · with HR',
-                $applicationDone => 'AI review in progress',
+                $applicationDone => 'Review in progress',
                 default => 'After your application',
             },
             'href' => 'overview.php',

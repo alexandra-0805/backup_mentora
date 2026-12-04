@@ -5,7 +5,8 @@
  *   - Self-study modules from mentora_training_modules(), 1 hour each, done in order: each opens only
  *     after the one before it (module.php); passing its quiz completes it -> training_progress
  *     -> training_records via mentora_sync_training(); agents see it in the Training tracker.
- *   - Certificate of completion: uploaded by the agent (or HR); downloadable once every module is done.
+ *   - Certificate of completion: an e-certificate made and sent automatically once every module is done
+ *     (the agent or HR can replace it with their own file).
  *   - Resources: published "Training resources" documents uploaded by agents (agent Documents).
  *   - Assessments: this person's evaluations (agent Evaluation list).
  */
@@ -117,11 +118,15 @@ $readyCount = count(array_filter(array_column($readiness, 1)));
 <?php
 $allDone = $completeCount >= $total;
 $certificate = $signedIn ? mentora_training_certificate($pdo, $userId) : null;
+// Finished but no certificate yet (e.g. finished before e-certificates existed): make and send it now.
+if ($signedIn && $allDone && !$certificate && ($person = mentora_person($pdo, $userId)) && mentora_award_certificate($pdo, $person)) {
+    $certificate = mentora_training_certificate($pdo, $userId);
+}
 ?>
 <section class="pathway-card certificate-card<?= $allDone && $certificate ? ' is-earned' : '' ?>" id="certificate">
     <div>
         <span class="module-eyebrow">Certificate of completion · Mentora PH</span>
-        <h3><?= $isIntern ? 'Student Virtual Assistant Training Program' : 'Professional Virtual Assistant Training Program' ?></h3>
+        <h3><?= mentora_h(mentora_certificate_program($isIntern ? 'internship' : 'employee_va')) ?></h3>
         <p><?php if (!$allDone): ?>Finish all <?= $total ?> self-study modules, in order, to download your certificate from Mentora PH.
             <?php elseif ($certificate): ?>You’ve completed every module. Your certificate<?= $certificate['uploaded_by_name']
                 ? ' from ' . mentora_h($certificate['uploaded_by_name'])

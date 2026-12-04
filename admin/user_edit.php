@@ -10,6 +10,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../config/db.php'; // $pdo (workflow.php loads it too; listed here so the editor sees it)
 require_once __DIR__ . '/../includes/workflow.php';
 require_once __DIR__ . '/../includes/hiring_progress.php';
 require_once __DIR__ . '/../includes/account_invites.php';
@@ -96,6 +97,9 @@ if (mentora_is_post()) {
         }
         $pdo->prepare('UPDATE users SET first_name = ?, last_name = ?, email = ?, role = ?, pathway = ?, department_id = ?, agent_id = ? WHERE id = ?')
             ->execute([$first, $savedLast, $email, $role, $pathway, $departmentId, $agentId, $id]);
+        // Name changed: the e-certificate (if Mentora made one) is rebuilt with the new name.
+        $certificateRenamed = ($first !== $user['first_name'] || $savedLast !== $user['last_name'])
+            && mentora_refresh_certificate_name($pdo, $id);
         if ($role === 'applicant' && $user['status'] === 'active' && ((int) $user['department_id'] !== (int) $departmentId || (int) $user['agent_id'] !== (int) $agentId)) {
             $folder = mentora_pathway_folder($pathway);
             mentora_notify(
@@ -115,7 +119,7 @@ if (mentora_is_post()) {
                 'agent/edit_intern.php?id=' . $id
             );
         }
-        mentora_flash('Changes saved.');
+        mentora_flash('Changes saved.' . ($certificateRenamed ? ' Their certificate now shows the new name.' : ''));
     } elseif ($action === 'disable' || $action === 'enable') {
         if ($isSelf) {
             mentora_flash('You can’t turn off your own account.', 'error');

@@ -24,7 +24,7 @@ $stepDetail=array_column($progress['steps'],'detail','label');
 <?php mentora_render_hiring_progress($progress,'Hiring progress'); ?>
 <div class="admin-grid"><section class="pathway-card"><h3>Pathway summary</h3><ul class="status-list">
 <li<?= $row($stepState['Application']) ?>><span>1. Application verified</span><?= $badge($stepState['Application'],'Complete','Form needed','Form needed') ?></li>
-<li<?= $row($stepState['Screening']) ?>><span>2. AI screening &amp; HR decision</span><?= $badge($stepState['Screening'],'Accepted',htmlspecialchars($stepDetail['Screening']),'Upcoming') ?></li>
+<li<?= $row($stepState['Screening']) ?>><span>2. Screening &amp; HR decision</span><?= $badge($stepState['Screening'],'Accepted',htmlspecialchars($stepDetail['Screening']),'Upcoming') ?></li>
 <li<?= $row($stepState['Evaluation']) ?>><span>3. Evaluation review</span><?= $badge($stepState['Evaluation'],'Complete','In review','Upcoming') ?></li>
 <li<?= $row($stepState['Interview & offer']) ?>><span>4. Interview &amp; offer</span><?= $badge($stepState['Interview & offer'],'Complete','In progress','Upcoming') ?></li>
 <li<?= $row($stepState['Training']) ?>><span>5. Training</span><?= $badge($stepState['Training'],'Complete',htmlspecialchars($stepDetail['Training']),'Upcoming') ?></li>

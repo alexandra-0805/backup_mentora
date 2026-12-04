@@ -2628,7 +2628,7 @@ require __DIR__ . '/../includes/header.php';
                                                     target="_blank"
                                                     rel="noopener"
                                                     title="Open <?= $h($picture['original_name']) ?>">
-                                                    <img src="attachment.php?id=<?= (int) $picture['id'] ?>" alt="<?= $h($picture['original_name']) ?>" loading="lazy"
+                                                    <img src="attachment.php?id=<?= (int) $picture['id'] ?>&amp;raw=1" alt="<?= $h($picture['original_name']) ?>" loading="lazy"
                                                         <?= $picture['width']
                                                             ? 'width="' . (int) $picture['width'] . '" height="' . (int) $picture['height'] . '"'
                                                             : '' ?>>
@@ -2799,7 +2799,7 @@ require __DIR__ . '/../includes/header.php';
                                         </a>
                                     <?php else: ?>
                                         <a href="attachment.php?id=<?= (int) $picture['id'] ?>" target="_blank" rel="noopener" title="<?= $h($picture['original_name']) ?>" data-shared-message="<?= (int) $picture['message_id'] ?>">
-                                            <img src="attachment.php?id=<?= (int) $picture['id'] ?>" alt="<?= $h($picture['original_name']) ?>" loading="lazy">
+                                            <img src="attachment.php?id=<?= (int) $picture['id'] ?>&amp;raw=1" alt="<?= $h($picture['original_name']) ?>" loading="lazy">
                                         </a>
                                     <?php endif; ?>
                                 <?php endforeach; ?>

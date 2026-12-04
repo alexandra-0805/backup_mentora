@@ -9,6 +9,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../config/db.php'; // $pdo (workflow.php loads it too; listed here so the editor sees it)
 require_once __DIR__ . '/../includes/workflow.php';
 require_once __DIR__ . '/../includes/hiring_progress.php';
 require_once __DIR__ . '/../includes/training_certificate.php';
@@ -124,7 +125,11 @@ if (mentora_is_post()) {
             );
         }
         $pdo->commit();
-        mentora_flash($first . ' ' . $last . '’s details were saved.');
+        // Name changed: the e-certificate (if Mentora made one) is rebuilt with the new name. After the save,
+        // so a failed save never leaves a certificate with a name that wasn't kept.
+        $certificateRenamed = ($first !== $intern['first_name'] || $last !== $intern['last_name'])
+            && mentora_refresh_certificate_name($pdo, $id);
+        mentora_flash($first . ' ' . $last . '’s details were saved.' . ($certificateRenamed ? ' Their certificate now shows the new name.' : ''));
     } catch (Throwable $exception) {
         $pdo->rollBack();
         error_log('Mentora edit intern failed: ' . $exception->getMessage());

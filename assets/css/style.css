@@ -349,6 +349,45 @@ body {
     margin: 0 0 26px
 }
 
+/* Error pages (includes/error_page.php): icon, title, message, buttons, centred */
+.error-card {
+    width: min(520px, 100%);
+    text-align: center
+}
+
+.error-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    background: rgba(11, 98, 93, .1);
+    color: var(--teal)
+}
+
+.error-icon.is-lock {
+    background: rgba(184, 148, 65, .14);
+    color: #9a7426
+}
+
+.error-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px
+}
+
+.button-outline {
+    border-color: var(--line);
+    color: var(--ink);
+    background: transparent
+}
+
+.button-outline:hover {
+    border-color: var(--teal);
+    color: var(--teal)
+}
+
 .form-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;

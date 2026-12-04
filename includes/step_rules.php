@@ -18,7 +18,7 @@
 
 declare(strict_types=1);
 
-const MENTORA_STEP_RULES_VERSION = 3; // 2: end-of-day reports open at every step; 3: they open with training
+const MENTORA_STEP_RULES_VERSION = 5; // 2: end-of-day reports open at every step; 3: they open with training; 5: messages say "assessment" / "review" without "AI"
 
 /** SQL that is true when the first $count steps of $pathway are done for the person whose id is $id (an SQL expression). */
 function mentora_step_rule_sql(string $pathway, int $count, string $id): string
@@ -62,7 +62,7 @@ function mentora_step_triggers(): array
     $isEmployee = "EXISTS (SELECT 1 FROM users sp WHERE sp.id = NEW.user_id AND sp.role = 'applicant' AND sp.pathway = 'employee_va')";
 
     $evaluation = $rule($early('employee_va', 2), 'Step order: finish Screening before Evaluation.')
-        . $rule($early('internship', 3), 'Step order: finish the AI assessment before Evaluation.');
+        . $rule($early('internship', 3), 'Step order: finish the Assessment before Evaluation.');
     $newDepartment = "NEW.role = 'applicant' AND NEW.department_id IS NOT NULL";
     $moduleCount = '(SELECT COUNT(*) FROM training_progress sm WHERE sm.user_id = NEW.user_id)';
 
@@ -76,7 +76,7 @@ function mentora_step_triggers(): array
             $rule('NEW.user_id <> OLD.user_id', 'Step order: an application can not be moved to another person.')
             . $rule("NEW.status = 'approved' AND OLD.status <> 'approved' AND $isEmployee
                     AND NOT EXISTS (SELECT 1 FROM ai_reviews sr WHERE sr.user_id = NEW.user_id)",
-                'Step order: the AI review comes before the HR decision.')
+                'Step order: the review comes before the HR decision.')
             . $rule("NEW.offer_accepted_at IS NOT NULL AND OLD.offer_accepted_at IS NULL
                     AND (NEW.status <> 'approved' OR (" . $early('employee_va', 3) . '))',
                 'Step order: finish Evaluation before the offer.')
@@ -98,7 +98,7 @@ function mentora_step_triggers(): array
                     OR (NEW.status = 'completed' AND OLD.status <> 'completed' AND NEW.modules_completed < NEW.modules_total)",
                 'Step order: training is done only when its modules are finished.')],
         'ai_assessments_ins' => ['BEFORE INSERT', 'ai_assessments',
-            $rule($early('internship', 2), 'Step order: finish Core training before the AI assessment.')],
+            $rule($early('internship', 2), 'Step order: finish Core training before the Assessment.')],
         // Department / team: only from "none" to "one" is a step. Moving someone to another department is always allowed.
         'users_ins' => ['BEFORE INSERT', 'users',
             $rule($newDepartment, 'Step order: a new applicant has no department yet.')],

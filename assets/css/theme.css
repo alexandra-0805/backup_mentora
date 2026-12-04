@@ -557,6 +557,27 @@ html[data-theme="dark"] body .auth-card .eyebrow {
     color: var(--mentora-mint);
 }
 
+/* Error pages (includes/error_page.php) */
+html[data-theme="dark"] body .error-icon {
+    background: rgba(143, 239, 218, 0.1);
+    color: var(--mentora-mint);
+}
+
+html[data-theme="dark"] body .error-icon.is-lock {
+    background: rgba(232, 190, 96, 0.14);
+    color: #f0c66b;
+}
+
+html[data-theme="dark"] body .button-outline {
+    border-color: rgba(255, 255, 255, 0.2);
+    color: var(--dark-text);
+}
+
+html[data-theme="dark"] body .button-outline:hover {
+    border-color: var(--mentora-mint);
+    color: var(--mentora-mint);
+}
+
 html[data-theme="dark"] body .auth-card :is(.intro, .account-required, .account-hint, .check, .auth-links, .google-auth small, .auth-divider, .field small:not(.field-error), .pathway-choice small) {
     color: var(--dark-muted);
 }

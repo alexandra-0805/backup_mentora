@@ -699,14 +699,14 @@ function mentora_render_application_fields(array $values, string $pathway, ?arra
                 </label>
                 <label>
                     <input type="radio" name="submission_mode" value="resume" data-mode-toggle<?= $values['submission_mode'] === 'resume' ? ' checked' : '' ?>>
-                    <span><strong>Upload my resume</strong><small>PDF, Word or text file. The AI reads it for you.</small></span>
+                    <span><strong>Upload my resume</strong><small>PDF, Word or text file. We read it for you.</small></span>
                 </label>
                 <label>
                     <input type="radio" name="submission_mode" value="portfolio" data-mode-toggle<?= $values['submission_mode'] === 'portfolio' ? ' checked' : '' ?>>
                     <span><strong>Share my portfolio link</strong><small>Google Drive, Behance, Canva, your website or LinkedIn.</small></span>
                 </label>
             </div>
-            <small>Whichever you choose, an AI-supported review summarizes your skills and matches you to the department that needs them; the HR team makes the decision.</small>
+            <small>Whichever you choose, our review summarizes your skills and matches you to the department that needs them; the HR team makes the decision.</small>
         </fieldset>
     <?php endif; ?>
     <div class="form-grid">
@@ -763,7 +763,7 @@ function mentora_render_application_fields(array $values, string $pathway, ?arra
                 <input id="resume" type="file" name="resume" accept=".pdf,.docx,.doc,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,text/plain">
                 <small><?= $resume
                     ? 'Saved: ' . $h($resume['original_name']) . '. Choose a new file only to replace it.'
-                    : 'PDF, Word (.docx / .doc) or text, up to 10 MB. A text-based PDF works best; scanned images can’t be read by the AI.' ?></small>
+                    : 'PDF, Word (.docx / .doc) or text, up to 10 MB. A text-based PDF works best; scanned images can’t be read.' ?></small>
             </div>
             <div class="field full" data-mode="portfolio">
                 <label for="portfolio_url">Portfolio link *</label>
@@ -822,7 +822,7 @@ function mentora_render_application_fields(array $values, string $pathway, ?arra
                 ? 'Tools you can use, school projects, organisations, and what you hope to learn during your internship.'
                 : 'Your work experience, tools and software you use, languages, and the kind of clients you have supported.' ?>"<?= $isIntern ? '' : ' aria-describedby="skills-hint"' ?>><?= $h($values['skills']) ?></textarea>
             <?php if (!$isIntern): ?>
-                <small id="skills-hint">A few lines about your skills and tools help the AI match you with the right department.</small>
+                <small id="skills-hint">A few lines about your skills and tools help us match you with the right department.</small>
             <?php endif; ?>
         </div>
     </div>

@@ -533,6 +533,38 @@ try {
             CONSTRAINT fk_training_progress_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+    // Every quiz attempt on a module's lesson page (passed or not), shown as the attempt history there.
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS quiz_attempts (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            user_id INT UNSIGNED NOT NULL,
+            module_key VARCHAR(60) NOT NULL,
+            score TINYINT UNSIGNED NOT NULL,
+            correct TINYINT UNSIGNED NOT NULL,
+            total TINYINT UNSIGNED NOT NULL,
+            passed TINYINT(1) NOT NULL DEFAULT 0,
+            answers TEXT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_quiz_attempts_user_module (user_id, module_key, id),
+            CONSTRAINT fk_quiz_attempts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    // Which steps of a module each person has opened ("1", "2", ... for lessons, "practice"): the sidebar ticks,
+    // and the quiz opens only after every lesson was opened (includes/pages/applicant_module.php).
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS lesson_views (
+            user_id INT UNSIGNED NOT NULL,
+            module_key VARCHAR(60) NOT NULL,
+            step VARCHAR(20) NOT NULL,
+            viewed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, module_key, step),
+            CONSTRAINT fk_lesson_views_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    // What they picked in each attempt: JSON [{"given": option index or null, "right": bool}, ...] per question.
+    if (!in_array('answers', $pdo->query('SHOW COLUMNS FROM quiz_attempts')->fetchAll(PDO::FETCH_COLUMN), true)) {
+        $pdo->exec('ALTER TABLE quiz_attempts ADD COLUMN answers TEXT NULL AFTER passed');
+    }
     // Social profile monitoring: a Student VA (intern) or Professional VA (employee) builds these public
     // profiles; entered on the applicant Profile page, exported by agents and HR (export.php?type=social).
     $pdo->exec(

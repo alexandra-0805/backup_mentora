@@ -137,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $_SESSION['flash_notice'] = $application
             ? 'Your application was updated' . ($status === 'pending' ? ' and reviewed again.' : '.')
-            : 'Application submitted. Our AI-supported review has summarized it for the Mentora HR team; we’ll keep you updated here.';
+            : 'Application submitted. Our review has summarized it for the Mentora HR team; we’ll keep you updated here.';
         mentora_redirect(mentora_home_path($formUser));
     }
 }
@@ -178,7 +178,7 @@ require __DIR__ . '/applicant_layout.php';
             data-confirm-title="<?= $application ? 'Update your application?' : 'Submit your application?' ?>"
             data-confirm="<?= $application
                 ? 'Your qualifications form will be updated with these details.'
-                : ($isIntern ? 'Your training starts right after you submit.' : 'Your application is reviewed by AI and sent to the Mentora HR team. You can still update it later.') ?>"><?= $application ? 'Save changes' : 'Submit application' ?></button>
+                : ($isIntern ? 'Your training starts right after you submit.' : 'Your application is reviewed and sent to the Mentora HR team. You can still update it later.') ?>"><?= $application ? 'Save changes' : 'Submit application' ?></button>
     </div>
 </form>
 <?php require __DIR__ . '/applicant_footer.php'; ?>

@@ -280,6 +280,34 @@ function mentora_pdf_width(string $text, float $size, bool $bold): float
     return $units * $size / 1000;
 }
 
+/** Width of Windows-1252 text in points in Times-Roman (the serif font, /F3); other letters count as 500. */
+function mentora_pdf_times_width(string $text, float $size): float
+{
+    static $metrics = null;
+    if ($metrics === null) {
+        // characters 32 to 126
+        $ascii = '250 333 408 500 500 833 778 180 333 333 500 564 250 333 250 278 500 500 500 500 500 500 500 500 500 500 278 278 564 564 564 444 921 722 667 667 722 611 556 722 722 333 389 722 611 889 722 722 556 722 667 556 611 722 722 944 722 722 611 333 278 333 469 500 333 444 500 444 500 444 333 500 500 278 278 500 278 778 500 500 500 500 333 389 278 500 500 722 500 500 444 480 200 480 541';
+        $metrics = array_fill(0, 256, 500);
+        foreach (explode(' ', $ascii) as $offset => $width) {
+            $metrics[32 + $offset] = (int) $width;
+        }
+    }
+    $units = 0;
+    foreach (count_chars($text, 1) as $code => $times) {
+        $units += $metrics[$code] * $times;
+    }
+    return $units * $size / 1000;
+}
+
+/** Text in Times-Roman (the serif font), e.g. the name on a certificate. */
+function mentora_pdf_serif_op(float $x, float $y, string $text, float $size, array $rgb): string
+{
+    return sprintf(
+        "BT /F3 %.1F Tf %.3F %.3F %.3F rg %.2F %.2F Td (%s) Tj ET\n",
+        $size, $rgb[0], $rgb[1], $rgb[2], $x, $y, mentora_pdf_escape($text)
+    );
+}
+
 function mentora_pdf_rect(float $x, float $y, float $width, float $height, array $rgb): string
 {
     return sprintf("%.3F %.3F %.3F rg %.2F %.2F %.2F %.2F re f\n", $rgb[0], $rgb[1], $rgb[2], $x, $y, $width, $height);
@@ -298,18 +326,140 @@ function mentora_pdf_escape(string $text): string
     return str_replace(['\\', '(', ')', "\n"], ['\\\\', '\\(', '\\)', ' '], $text);
 }
 
-/** Wrap page content streams into a complete PDF 1.4 file. */
-function mentora_pdf_document(array $pages, string $title): string
+/**
+ * Read an 8-bit, non-interlaced PNG (RGB or RGBA, e.g. the Mentora logo) for mentora_pdf_document()'s $images.
+ * Plain PHP, no GD: the pixel rows are un-filtered here, and any transparency becomes a soft mask.
+ * Returns ['width', 'height', 'rgb' => zlib data, 'alpha' => zlib data or null], or null if the file can't be used.
+ */
+function mentora_pdf_png(string $path): ?array
+{
+    $data = @file_get_contents($path);
+    if ($data === false || substr($data, 0, 8) !== "\x89PNG\r\n\x1a\n" || !function_exists('gzuncompress')) {
+        return null;
+    }
+    $header = unpack('Nwidth/Nheight/Cbits/Ctype/Ccompression/Cfilter/Cinterlace', substr($data, 16, 13));
+    if ($header['bits'] !== 8 || !in_array($header['type'], [2, 6], true) || $header['interlace'] !== 0) {
+        return null; // only 8-bit RGB / RGBA without interlacing
+    }
+    // Join the image data chunks.
+    $compressed = '';
+    for ($offset = 8; $offset + 8 <= strlen($data);) {
+        $chunk = unpack('Nlength/a4type', substr($data, $offset, 8));
+        if ($chunk['type'] === 'IDAT') {
+            $compressed .= substr($data, $offset + 8, $chunk['length']);
+        }
+        $offset += 12 + $chunk['length'];
+    }
+    $raw = @gzuncompress($compressed);
+    if ($raw === false) {
+        return null;
+    }
+    $width = $header['width'];
+    $height = $header['height'];
+    $channels = $header['type'] === 6 ? 4 : 3;
+    $stride = $width * $channels;
+    $rgb = '';
+    $alpha = '';
+    $previousBytes = str_repeat("\0", $stride);
+    for ($y = 0, $position = 0; $y < $height; $y++) {
+        $filter = ord($raw[$position]);
+        $bytes = substr($raw, $position + 1, $stride);
+        $position += $stride + 1;
+        if ($filter === 0) {
+            // Unfiltered row (e.g. the certificate template): used as it is, which is fast.
+            $previousBytes = $bytes;
+            $rgb .= $channels === 3 ? $bytes : '';
+            if ($channels === 4) {
+                for ($x = 0; $x < $width; $x++) {
+                    $rgb .= substr($bytes, $x * 4, 3);
+                    $alpha .= $bytes[$x * 4 + 3];
+                }
+            }
+            continue;
+        }
+        $line = array_values(unpack('C*', $bytes));
+        $previous = array_values(unpack('C*', $previousBytes));
+        // Undo the PNG row filter (Sub, Up, Average, Paeth).
+        for ($x = 0; $x < $stride; $x++) {
+            $left = $x >= $channels ? $line[$x - $channels] : 0;
+            $up = $previous[$x];
+            $upLeft = $x >= $channels ? $previous[$x - $channels] : 0;
+            $line[$x] = ($line[$x] + match ($filter) {
+                1 => $left,
+                2 => $up,
+                3 => intdiv($left + $up, 2),
+                4 => (static function (int $a, int $b, int $c): int {
+                    $p = $a + $b - $c;
+                    $pa = abs($p - $a);
+                    $pb = abs($p - $b);
+                    $pc = abs($p - $c);
+                    return $pa <= $pb && $pa <= $pc ? $a : ($pb <= $pc ? $b : $c);
+                })($left, $up, $upLeft),
+                default => 0,
+            }) & 0xFF;
+        }
+        $bytes = pack('C*', ...$line);
+        $previousBytes = $bytes;
+        if ($channels === 4) {
+            for ($x = 0; $x < $width; $x++) {
+                $rgb .= substr($bytes, $x * 4, 3);
+                $alpha .= $bytes[$x * 4 + 3];
+            }
+        } else {
+            $rgb .= $bytes;
+        }
+    }
+
+    return [
+        'width' => $width,
+        'height' => $height,
+        'rgb' => gzcompress($rgb),
+        'alpha' => $channels === 4 ? gzcompress($alpha) : null,
+    ];
+}
+
+/** Draw image $name (a key of mentora_pdf_document()'s $images) at x, y (bottom-left), $width by $height points. */
+function mentora_pdf_image_op(string $name, float $x, float $y, float $width, float $height): string
+{
+    return sprintf("q %.2F 0 0 %.2F %.2F %.2F cm /%s Do Q\n", $width, $height, $x, $y, $name);
+}
+
+/**
+ * Wrap page content streams into a complete PDF 1.4 file.
+ * $images: name => mentora_pdf_png() result, drawn on a page with mentora_pdf_image_op().
+ */
+function mentora_pdf_document(array $pages, string $title, array $images = []): string
 {
     [$pageWidth, $pageHeight] = MENTORA_PDF_PAGE;
-    // 1 catalog, 2 page tree, 3-4 fonts, 5 document info, then a page and its content for every page.
+    // 1 catalog, 2 page tree, 3-4 fonts, 5 document info, 6 serif font, then images, then a page and its content for every page.
     $objects = [
         1 => '<< /Type /Catalog /Pages 2 0 R >>',
         2 => '',
         3 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
         4 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
         5 => '<< /Title (' . mentora_pdf_escape($title) . ') /Producer (Mentora) /CreationDate (D:' . date('YmdHis') . ') >>',
+        6 => '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>', // /F3, serif
     ];
+    // Images: the colour picture, plus a soft mask for its transparency.
+    $imageRefs = '';
+    foreach ($images as $name => $image) {
+        $maskRef = '';
+        if ($image['alpha'] !== null) {
+            $maskId = count($objects) + 1;
+            $objects[$maskId] = sprintf(
+                "<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream",
+                $image['width'], $image['height'], strlen($image['alpha']), $image['alpha']
+            );
+            $maskRef = ' /SMask ' . $maskId . ' 0 R';
+        }
+        $imageId = count($objects) + 1;
+        $objects[$imageId] = sprintf(
+            "<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode%s /Length %d >>\nstream\n%s\nendstream",
+            $image['width'], $image['height'], $maskRef, strlen($image['rgb']), $image['rgb']
+        );
+        $imageRefs .= ' /' . $name . ' ' . $imageId . ' 0 R';
+    }
+    $xObjects = $imageRefs !== '' ? ' /XObject <<' . $imageRefs . ' >>' : '';
     $kids = [];
     foreach ($pages as $content) {
         $stream = function_exists('gzcompress') ? gzcompress($content) : $content;
@@ -318,8 +468,8 @@ function mentora_pdf_document(array $pages, string $title): string
         $objects[$contentId] = '<< /Length ' . strlen($stream) . $filter . " >>\nstream\n" . $stream . "\nendstream";
         $pageId = $contentId + 1;
         $objects[$pageId] = sprintf(
-            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.0F %.0F] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R >>',
-            $pageWidth, $pageHeight, $contentId
+            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.0F %.0F] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 6 0 R >>%s >> /Contents %d 0 R >>',
+            $pageWidth, $pageHeight, $xObjects, $contentId
         );
         $kids[] = $pageId . ' 0 R';
     }

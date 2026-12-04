@@ -4,9 +4,12 @@
  * Sends a message attachment to someone allowed to see it: the sender, the recipient, anyone for an
  * announcement, or the members of a group chat (includes/messaging.php). Everyone else gets "not found",
  * so file ids can't be probed.
- *   attachment.php?id=12             images open in the browser
+ *   attachment.php?id=12             images open in the browser, on a small Mentora page
+ *                                    (Mentora logo and the file's name on the tab)
+ *   attachment.php?id=12&raw=1       the image itself (what that page shows)
  *   attachment.php?id=12&download=1  always downloads (files always download)
  * Files live in uploads/messages/, which the web server never serves directly (see its .htaccess).
+ * When an attachment can't be shown, a friendly error page explains why (includes/error_page.php).
  */
 
 declare(strict_types=1);
@@ -14,6 +17,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/messaging.php';
+require_once __DIR__ . '/../includes/error_page.php';
 
 $me = mentora_require_login();
 $userId = (int) $me['id'];
@@ -32,10 +36,18 @@ const MENTORA_ATTACHMENT_TYPES = [
     'zip' => 'application/zip',
 ];
 
-$notFound = static function (): never {
-    http_response_code(404);
-    header('Content-Type: text/plain; charset=utf-8');
-    exit('Attachment not found.');
+// The same page for every reason (missing, removed or not yours), so file ids can't be probed.
+$notFound = static function () use ($me): never {
+    mentora_error_page(
+        404,
+        'attachment',
+        'Attachment not found',
+        'This file doesn’t exist, was removed, or is in a conversation you’re not part of. Ask the sender to share it again.',
+        [
+            ['Back to messages', 'account/messages.php'],
+            ['Back to my dashboard', mentora_home_path($me)],
+        ]
+    );
 };
 
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -76,6 +88,35 @@ $isImage = $attachment['kind'] === 'image';
 $inline = $isImage && !isset($_GET['download']);
 $fileName = (string) $attachment['original_name'] !== '' ? (string) $attachment['original_name'] : 'attachment.' . $extension;
 $asciiName = preg_replace('/[^A-Za-z0-9._ -]/', '_', $fileName) ?: 'attachment.' . $extension;
+
+// Viewing a picture: show it on a small Mentora page, so the browser tab has the Mentora logo and the file's
+// name. (A picture opened on its own gets the web server's default tab icon.) The page loads it with &raw=1.
+if ($inline && !isset($_GET['raw'])) {
+    $h = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+    header('Content-Type: text/html; charset=utf-8');
+    header('X-Content-Type-Options: nosniff');
+    header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
+    ?>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= $h($fileName) ?> | Mentora</title>
+    <link rel="icon" type="image/png" href="../assets/images/mentora-logo.png?v=1">
+    <style>
+        html, body { margin: 0; height: 100%; background: #0e1111; }
+        body { display: grid; place-items: center; }
+        img { display: block; max-width: 100%; max-height: 100vh; object-fit: contain; }
+    </style>
+</head>
+<body>
+    <img src="attachment.php?id=<?= (int) $id ?>&amp;raw=1" alt="<?= $h($fileName) ?>">
+</body>
+</html>
+    <?php
+    exit;
+}
 
 header('Content-Type: ' . MENTORA_ATTACHMENT_TYPES[$extension]);
 header('Content-Length: ' . filesize($path));
