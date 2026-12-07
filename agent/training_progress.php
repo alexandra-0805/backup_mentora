@@ -30,7 +30,7 @@ $attention = count(array_filter(
         <a class="admin-btn" href="tasks.php">Tasks &amp; deliverables</a>
     </div>
 </div>
-<div class="application-tabs"><a href="training_progress.php"<?= $mine ? '' : ' aria-current="page"' ?>>All interns</a><a href="training_progress.php?scope=mine"<?= $mine ? ' aria-current="page"' : '' ?>>My team</a>
+<div class="application-tabs"><a href="training_progress.php"<?= $mine ? '' : ' aria-current="page"' ?>>All interns</a><a href="training_progress.php?scope=mine"<?= $mine ? ' aria-current="page"' : '' ?>>Assigned team</a>
 </div>
 <div class="metric-grid">
     <div class="metric-card">

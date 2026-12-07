@@ -1,6 +1,7 @@
 <?php
-// Active interns with their team, agent and training (agents and HR). ?scope=mine: your team, the interns and
-// employees you supervise or who are in your department (mentora_agent_team_sql() in includes/workflow.php).
+// Directory (agents and HR): active interns with their team, agent and training; ?scope=employees: active employee
+// VAs; ?scope=mine: your team, the interns and employees you supervise or who are in your department
+// (mentora_agent_team_sql() in includes/workflow.php).
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/workflow.php';
 $pageTitle = 'Directory';
@@ -8,8 +9,15 @@ $activePage = 'intern_directory.php';
 require __DIR__ . '/../includes/agent_layout.php';
 
 $meId = (int) ($_SESSION['user']['id'] ?? 0);
-$mine = ($_GET['scope'] ?? '') === 'mine';
-$interns = $mine ? mentora_workspace_people($pdo, 'all', $meId) : mentora_workspace_people($pdo);
+// Tabs: All interns (default), All employees (?scope=employees), Assigned team (?scope=mine).
+$scope = in_array($_GET['scope'] ?? '', ['employees', 'mine'], true) ? (string) $_GET['scope'] : 'interns';
+$mine = $scope === 'mine';
+$employees = $scope === 'employees';
+$interns = match ($scope) {
+    'mine' => mentora_workspace_people($pdo, 'all', $meId),
+    'employees' => mentora_workspace_people($pdo, 'employee_va'),
+    default => mentora_workspace_people($pdo),
+};
 $count = static fn(string $status): int => count(array_filter($interns, static fn($i) => $i['training_status'] === $status));
 ?>
 <div class="admin-heading">
@@ -25,11 +33,11 @@ $count = static fn(string $status): int => count(array_filter($interns, static f
     </div>
 </div>
 <?= mentora_flash_html() ?>
-<div class="application-tabs"><a href="intern_directory.php"<?= $mine ? '' : ' aria-current="page"' ?>>All interns</a><a href="intern_directory.php?scope=mine"<?= $mine ? ' aria-current="page"' : '' ?>>My team</a>
+<div class="application-tabs"><a href="intern_directory.php"<?= $scope === 'interns' ? ' aria-current="page"' : '' ?>>All interns</a><a href="intern_directory.php?scope=employees"<?= $employees ? ' aria-current="page"' : '' ?>>All employees</a><a href="intern_directory.php?scope=mine"<?= $mine ? ' aria-current="page"' : '' ?>>Assigned team</a>
 </div>
 <div class="metric-grid">
     <div class="metric-card">
-        <small><?= $mine ? 'My team' : 'Total interns' ?></small><strong><?= count($interns) ?></strong><span><?= $mine ? 'Supervised by you or in your department' : 'Current cohort' ?></span>
+        <small><?= $mine ? 'Assigned team' :($employees ? 'Total employees' : 'Total interns') ?></small><strong><?= count($interns) ?></strong><span><?= $mine ? 'Supervised by you or in your department' : ($employees ? 'Active employee VAs' : 'Current cohort') ?></span>
     </div>
     <div class="metric-card">
         <small>In training</small><strong><?= $count('in_training') + $count('not_started') ?></strong><span>Across learning tracks</span>
@@ -43,7 +51,7 @@ $count = static fn(string $status): int => count(array_filter($interns, static f
 </div>
 <section class="admin-panel data-panel">
     <div class="table-toolbar" data-table-filter="intern-table">
-        <input type="search" data-filter="search" placeholder="Search name, email or intern ID" aria-label="Search interns">
+        <input type="search" data-filter="search" placeholder="Search name, email or ID" aria-label="Search people">
         <select data-filter="status" aria-label="Training status">
             <option value="all">All statuses</option>
             <?php foreach (MENTORA_TRAINING_STATUS as $key => [, $label]): ?>
@@ -59,7 +67,7 @@ $count = static fn(string $status): int => count(array_filter($interns, static f
     <table class="admin-table" id="intern-table">
         <thead>
             <tr>
-                <th>Intern</th>
+                <th><?= $mine ? 'Person' : ($employees ? 'Employee' : 'Intern') ?></th>
                 <th>Team / agent</th>
                 <th>Training</th>
                 <th>Social profiles</th>
@@ -71,7 +79,7 @@ $count = static fn(string $status): int => count(array_filter($interns, static f
         <tbody>
         <?php foreach ($interns as $intern): [$badgeClass, $badgeText] = MENTORA_TRAINING_STATUS[$intern['training_status']] ?? ['info', $intern['training_status']]; ?>
             <tr data-status="<?= $intern['training_status'] ?>" data-team="<?= mentora_h(mb_strtolower($intern['department_name'] ?? $intern['planned_department_name'] ?? 'none')) ?>">
-                <td><?= mentora_h($intern['name']) ?><?= $intern['pathway'] === 'internship' ? '' : ' <span class="badge info">Employee</span>' ?><br><small><?= mentora_h($intern['user_code'] . ' · ' . $intern['email']) ?></small></td>
+                <td><?= mentora_h($intern['name']) ?><?= $intern['pathway'] === 'internship' || $employees ? '' : ' <span class="badge info">Employee</span>' ?><br><small><?= mentora_h($intern['user_code'] . ' · ' . $intern['email']) ?></small></td>
                 <td><?= mentora_h($intern['team'] ?? 'Not assigned') ?><br><small><?= mentora_h($intern['agent_name'] ?? 'No agent yet') ?></small>
                 </td>
                 <td><span class="progress"><i style="width:<?= $intern['percent'] ?>%"></i></span> <?= $intern['completed'] ?>/<?= $intern['total'] ?></td>
@@ -89,7 +97,7 @@ $count = static fn(string $status): int => count(array_filter($interns, static f
             </tr>
         <?php endforeach; ?>
     </tbody></table>
-    <div class="table-note">Showing <span data-filter-count="intern-table"><?= count($interns) ?></span> <?= $mine ? 'person(s)' : 'intern(s)' ?>.<?= $mine && !$interns
+    <div class="table-note">Showing <span data-filter-count="intern-table"><?= count($interns) ?></span> <?= $mine ? 'person(s)' : ($employees ? 'employee(s)' : 'intern(s)') ?>.<?= $mine && !$interns
         ? ' No one is on your team yet. Your team is the interns you supervise (set in Edit intern) and the interns and employees in your department.'
         : '' ?></div>
 </section>
