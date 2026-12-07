@@ -163,7 +163,6 @@ if (!$evaluation):
                     : ($evaluation['due_date'] ? 'Due ' . date('d M Y', strtotime($evaluation['due_date'])) : 'No due date') ?></p>
             </div>
             <div class="admin-actions">
-                <a class="admin-btn" href="evaluation_list.php">← All evaluations</a>
                 <?php if (!$isPublished): ?><button class="admin-btn"
                     type="submit"
                     name="action"
@@ -176,6 +175,7 @@ if (!$evaluation):
                     value="publish"
                     data-confirm-title="<?= $isPublished ? 'Update the published evaluation?' : 'Publish this evaluation?' ?>"
                     data-confirm="<?= mentora_h($evaluation['first_name']) ?> will be able to see their scores, feedback and next steps."><?= $isPublished ? 'Update published' : 'Publish evaluation' ?></button>
+                <a class="admin-btn" href="evaluation_list.php">← All evaluations</a>
             </div>
         </div>
         <?= mentora_flash_html() ?>

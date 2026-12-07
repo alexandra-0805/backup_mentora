@@ -61,9 +61,8 @@ ksort($teams);
         <p>Review intern reports and connect onboarding progress with evaluation readiness.</p>
     </div>
     <div class="admin-actions">
-        <button class="admin-btn"
-            type="button"
-            onclick="window.print()">Print</button><a class="admin-btn primary" href="export.php?type=reports"><?= mentora_icon('download') ?>Export PDF</a>
+        <a class="admin-btn primary" href="export.php?type=reports"><?= mentora_icon('download') ?>Export PDF</a>
+        <a class="admin-btn" href="agent_reports.php">End of Day</a>
     </div>
 </div>
 <?= mentora_flash_html() ?>

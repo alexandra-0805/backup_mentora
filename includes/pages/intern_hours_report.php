@@ -45,7 +45,7 @@ if ($format === 'json' || $format === 'pdf') {
 }
 
 $pageTitle = 'Internship hours';
-// Not in either sidebar: agents open it from the Intern directory button, HR from the Intern list button.
+// Not in either sidebar: agents open it from the Directory button, HR from the Intern list button.
 $activePage = $workspace === 'agent' ? 'intern_directory.php' : 'applications.php';
 require __DIR__ . '/../' . $workspace . '_layout.php';
 

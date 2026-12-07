@@ -3,7 +3,7 @@
 // employees you supervise or who are in your department (mentora_agent_team_sql() in includes/workflow.php).
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/workflow.php';
-$pageTitle = 'Team / Interns';
+$pageTitle = 'Directory';
 $activePage = 'intern_directory.php';
 require __DIR__ . '/../includes/agent_layout.php';
 
@@ -14,11 +14,14 @@ $count = static fn(string $status): int => count(array_filter($interns, static f
 ?>
 <div class="admin-heading">
     <div>
-        <h1>Team / Interns</h1>
+        <h1>Directory</h1>
         <p>Manage your interns, follow their progress, and support every next step.</p>
     </div>
     <div class="admin-actions">
-        <a class="admin-btn" href="intern_hours.php">Internship hours</a><a class="admin-btn" href="export.php?type=interns"><?= mentora_icon('download') ?>Export list</a><a class="admin-btn" href="export.php?type=social"><?= mentora_icon('download') ?>Export social profiles</a><a class="admin-btn primary" href="../auth/signup.php?pathway=internship">+ Add intern</a>
+        <a class="admin-btn primary" href="../auth/signup.php?pathway=internship">+ Add intern</a>
+        <a class="admin-btn" href="export.php?type=interns"><?= mentora_icon('download') ?>Export list</a>
+        <a class="admin-btn" href="export.php?type=social"><?= mentora_icon('download') ?>Export social profiles</a>
+        <a class="admin-btn" href="intern_hours.php">Internship hours</a>
     </div>
 </div>
 <?= mentora_flash_html() ?>

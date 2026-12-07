@@ -73,7 +73,7 @@ if (($_GET['format'] ?? '') === 'pdf') {
 }
 
 $pageTitle = 'Reports';
-$activePage = 'agent_reports.php';
+$activePage = 'reporting_overview.php'; // not in the sidebar; highlight Reporting overview, which it's opened from (End of Day button)
 require __DIR__ . '/../includes/agent_layout.php';
 
 $me = $_SESSION['user'];
@@ -116,7 +116,6 @@ $reports = $reports->fetchAll();
         <h1>Reports</h1>
         <p>Your end-of-day reports, and your reports to HR about the interns you handle.</p>
     </div>
-    <div class="admin-actions"><a class="admin-btn" href="intern_assessments.php">View ranking</a></div>
 </div>
 <?= mentora_flash_html() ?>
 <nav class="report-tabs" role="tablist" aria-label="Reports">

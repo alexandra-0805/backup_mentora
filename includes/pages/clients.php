@@ -3,7 +3,7 @@
 /**
  * Clients (HR admins and agents; admin/clients.php and agent/clients.php set $workspace).
  * Each client: details, service scope, shared folder, Mentora owner, status, its client department, and how
- * much work is open for it (Tasks & deliverables). HR admins and agents add and edit; only HR deletes, and a
+ * much work is open for it (Tasks & deliverables). Only HR adds and deletes; agents can edit. A
  * client that still has tasks can't be deleted (its work history stays). See includes/client_work.php.
  */
 
@@ -41,7 +41,11 @@ if (mentora_is_post()) {
         mentora_redirect($self);
     }
 
-    // add / update
+    // add / update (only HR adds; agents can edit)
+    if ($action !== 'update' && $me['role'] !== 'admin') {
+        mentora_flash('Only HR can add a client.', 'error');
+        mentora_redirect($self);
+    }
     $error = null;
     $name = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 160);
     $email = trim((string) ($_POST['contact_email'] ?? ''));
@@ -124,10 +128,12 @@ $assetBase = '../';
         <h1>Clients</h1>
         <p>Who Mentora works for: details, service scope, shared folder and the Mentora owner of each client.</p>
     </div>
+    <?php if ($isAdmin): // only HR adds clients (agents can edit them); agents open Tasks from their Training tracker ?>
     <div class="admin-actions">
         <button class="admin-btn primary" type="button" data-record-open="#client-dialog">+ Add client</button>
         <a class="admin-btn" href="tasks.php">Tasks &amp; deliverables</a>
     </div>
+    <?php endif; ?>
 </div>
 <?= mentora_flash_html() ?>
 <div class="metric-grid">
@@ -149,7 +155,7 @@ $assetBase = '../';
         </thead>
         <tbody>
         <?php if (!$clients): ?>
-            <tr><td colspan="8" class="panel-subtitle">No clients yet. Add the first one.</td></tr>
+            <tr><td colspan="8" class="panel-subtitle">No clients yet. <?= $isAdmin ? 'Add the first one.' : 'HR adds them.' ?></td></tr>
         <?php endif; ?>
         <?php foreach ($clients as $client):
             $record = array_intersect_key($client, array_flip(['id', 'name', 'department_id', 'contact_name', 'contact_email', 'contact_phone',

@@ -81,7 +81,7 @@ if ($scope !== null) { // the ones suggested for the agent's own department firs
             ? 'Employee VA applicants screening matched to ' . mentora_h($agentDepartment) . '. Assess suitable ones and endorse them to HR.'
             : 'Employee VA applicants screening matched to each department.' ?></p>
     </div>
-    <div class="admin-actions"><a class="admin-btn" href="clients.php">Clients</a><a class="admin-btn primary" href="recruitment.php">Recruitment links</a></div>
+    <div class="admin-actions"><a class="admin-btn primary" href="recruitment.php">Recruitment links</a><a class="admin-btn" href="clients.php">Clients</a></div>
 </div>
 <?= mentora_flash_html() ?>
 <?php if (!$isAdmin && $myDepartmentId === 0): ?>
