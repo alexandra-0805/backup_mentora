@@ -9,6 +9,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/workflow.php';
+require_once __DIR__ . '/../includes/archive.php';
 
 if (mentora_is_post()) {
     $me = mentora_post_user(['agent', 'admin'], 'agent/documents.php');
@@ -81,9 +82,8 @@ if (mentora_is_post()) {
         $query->execute([(int) ($_POST['id'] ?? 0)]);
         $document = $query->fetch();
         if ($document) {
-            $pdo->prepare('DELETE FROM documents WHERE id = ?')->execute([$document['id']]);
-            mentora_delete_document_file($document['stored_name']);
-            mentora_flash('Document deleted.');
+            mentora_archive_delete_document($pdo, (int) $document['id']); // saved in the Archive, file included
+            mentora_flash('Document deleted and saved in the Archive.');
         }
     }
     mentora_redirect('agent/documents.php');

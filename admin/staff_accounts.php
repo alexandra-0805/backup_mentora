@@ -2,7 +2,7 @@
 
 /**
  * Staff accounts (HR admins): create agent and HR administrator accounts, and see every staff account.
- * Opened from the sidebar and from "+ Add agent" on the Agent list (staff_accounts.php#create).
+ * Opened from the Staff accounts button on Users & access and from "+ Add agent" on the Agent list (staff_accounts.php#create).
  *
  * Creating an account uses the invite flow (includes/account_invites.php): the account is created as
  * "approved" with an unknown password, and a one-time link (plus a backup activation code) lets the person
@@ -82,7 +82,7 @@ if (mentora_is_post()) {
 }
 
 $pageTitle = 'Staff accounts';
-$activePage = 'staff_accounts.php';
+$activePage = 'user&access_management.php'; // not in the sidebar; highlight Users & access, which it's opened from
 require __DIR__ . '/../includes/admin_layout.php';
 
 $me = $_SESSION['user'];
@@ -115,7 +115,6 @@ $countWhere = static fn(string $key, string $value): int => count(array_filter($
         <h1>Staff accounts</h1>
         <p>Create accounts for new agents and HR administrators. They get a one-time link to choose their username and password.</p>
     </div>
-    <a class="admin-btn" href="user&amp;access_management.php">Users &amp; access</a>
 </div>
 <?= mentora_flash_html() ?>
 <?php if ($invite) { mentora_render_invite_panel($invite, (string) $me['name']); } ?>

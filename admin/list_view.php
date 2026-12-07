@@ -30,6 +30,8 @@ $config = [
     'agent' => ['Agent list', 'agent_list.php', "u.role = 'agent'", 'agent', 'staff_accounts.php#create', 'agents'],
 ][$listType];
 [$pageTitle, $activePage, $where, $noun, $addHref, $exportType] = $config;
+// None of these lists are in the sidebar: Employee / Intern list open from Applications, Agent list from Departments.
+$activePage = $listType === 'agent' ? 'department.php' : 'applications.php';
 require __DIR__ . '/../includes/admin_layout.php';
 
 $users = $pdo->query(
@@ -68,8 +70,17 @@ $modulesTotal = count(mentora_training_modules($listType === 'intern' ? 'interns
         <h1><?= mentora_h($pageTitle) ?></h1>
         <p>Manage profiles, assignments, schedules, and workspace readiness.</p>
     </div>
-    <div class="admin-actions"><?php if ($listType === 'intern'): ?><a class="admin-btn<?= ($navCounts['intern_list.php'] ?? 0) > 0 ? ' primary' : '' ?>" href="screening.php?view=interns">Interns to place<?= ($navCounts['intern_list.php'] ?? 0) > 0 ? ' (' . (int) $navCounts['intern_list.php'] . ')' : '' ?></a><a class="admin-btn" href="intern_hours.php">Internship hours</a><?php elseif ($listType === 'employee'): ?><a class="admin-btn" href="employee_hours.php">Employee hours</a><?php endif; ?><a class="admin-btn"
-        href="export.php?type=<?= $exportType ?>"><?= mentora_icon('download') ?>Export list</a><?php if ($listType !== 'agent'): ?><a class="admin-btn" href="export.php?type=social"><?= mentora_icon('download') ?>Export social profiles</a><?php endif; ?><a class="admin-btn primary" href="<?= mentora_h($addHref) ?>">+ Add <?= $noun ?></a>
+    <?php // Add and export buttons first, then the pages that open from here. ?>
+    <div class="admin-actions">
+        <a class="admin-btn primary" href="<?= mentora_h($addHref) ?>">+ Add <?= $noun ?></a>
+        <a class="admin-btn" href="export.php?type=<?= $exportType ?>"><?= mentora_icon('download') ?>Export list</a>
+        <?php if ($listType !== 'agent'): ?><a class="admin-btn" href="export.php?type=social"><?= mentora_icon('download') ?>Export social profiles</a><?php endif; ?>
+        <?php if ($listType === 'intern'): ?>
+            <a class="admin-btn<?= ($navCounts['intern_list.php'] ?? 0) > 0 ? ' primary' : '' ?>" href="screening.php?view=interns">Interns to place<?= ($navCounts['intern_list.php'] ?? 0) > 0 ? ' (' . (int) $navCounts['intern_list.php'] . ')' : '' ?></a>
+            <a class="admin-btn" href="intern_hours.php">Internship hours</a>
+        <?php elseif ($listType === 'employee'): ?>
+            <a class="admin-btn" href="employee_hours.php">Employee hours</a>
+        <?php endif; ?>
     </div>
 </div>
 <?= mentora_flash_html() ?>

@@ -52,7 +52,7 @@ $verdicts = MENTORA_REPORT_VERDICTS + ['ready_only' => ['Ready · no agent repor
     </div>
     <div class="admin-actions">
         <a class="admin-btn" href="../agent/export.php?type=assessments"><?= mentora_icon('download') ?>Export ranking</a>
-        <button class="admin-btn" type="button" onclick="window.print()">Print / save as PDF</button>
+        <a class="admin-btn" href="export.php?type=intern_reports"><?= mentora_icon('download') ?>Export PDF</a>
     </div>
 </div>
 <?= mentora_flash_html() ?>

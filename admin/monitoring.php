@@ -60,7 +60,7 @@ $waiting = mentora_reports_waiting($pdo);
         <p>Review time-in and time-out records, worked hours, attendance logs, and daily reports.</p>
     </div>
     <div class="admin-actions"><a class="admin-btn"
-        href="export.php?type=attendance&amp;date=<?= mentora_h($date) ?>"><?= mentora_icon('download') ?>Export attendance</a><a class="admin-btn primary" href="monitoring.php?date=<?= mentora_h($date) ?>">Refresh records</a>
+        href="export.php?type=attendance&amp;date=<?= mentora_h($date) ?>"><?= mentora_icon('download') ?>Export attendance</a>
     </div>
 </div>
 <?= mentora_flash_html() ?>

@@ -19,6 +19,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/auth_check.php';
 require_once __DIR__ . '/ui_icons.php';
+require_once __DIR__ . '/archive.php'; // removed work records are saved in the Archive (admin/archive.php)
 
 // Open shift: no fixed hours and no late check-ins; people time in and out whenever they work.
 const MENTORA_SHIFT_LABEL = 'Open shift · work any time';

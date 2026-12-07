@@ -140,7 +140,7 @@ $reports = $reports->fetchAll();
                 <h2 class="report-section-title">Your end-of-day reports</h2>
                 <p class="panel-subtitle">Oldest first, with your total days and hours worked after every 5 days.</p>
             </div>
-            <?php if ($myEodReports): ?><a class="admin-btn" href="agent_reports.php?format=pdf"><?= mentora_icon('download') ?>Download PDF</a><?php endif; ?>
+            <?php if ($myEodReports): ?><a class="admin-btn" href="agent_reports.php?format=pdf"><?= mentora_icon('download') ?>Export PDF</a><?php endif; ?>
         </div>
         <?php mentora_eod_table($myEodReports, 'agent-eod-table', [], 'No end-of-day reports yet. Your first one will show here.'); ?>
     </section>

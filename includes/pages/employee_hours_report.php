@@ -41,7 +41,7 @@ if ($format === 'json' || $format === 'pdf') {
 }
 
 $pageTitle = 'Employee hours';
-$activePage = 'employee_list.php'; // not in the sidebar; highlight the Employee list it's opened from
+$activePage = 'applications.php'; // not in the sidebar; highlight Applications (Employee list opens from there)
 require __DIR__ . '/../admin_layout.php';
 
 $rows = mentora_intern_hours($pdo, null, 'employee_va');

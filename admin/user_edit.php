@@ -16,6 +16,7 @@ require_once __DIR__ . '/../includes/hiring_progress.php';
 require_once __DIR__ . '/../includes/account_invites.php';
 require_once __DIR__ . '/../includes/invite_panel.php';
 require_once __DIR__ . '/../includes/training_certificate.php';
+require_once __DIR__ . '/../includes/archive.php';
 
 $roles = ['applicant' => 'Intern / employee', 'agent' => 'Agent', 'admin' => 'HR administrator'];
 $pathways = ['internship' => 'Internship', 'employee_va' => 'Employee VA'];
@@ -124,10 +125,26 @@ if (mentora_is_post()) {
         if ($isSelf) {
             mentora_flash('You can’t turn off your own account.', 'error');
         } elseif ($action === 'disable' && $user['status'] === 'active') {
+            $fullName = trim($user['first_name'] . ' ' . $user['last_name']);
+            $pdo->beginTransaction();
             $pdo->prepare("UPDATE users SET status = 'disabled' WHERE id = ?")->execute([$id]);
-            mentora_flash(trim($user['first_name'] . ' ' . $user['last_name']) . ' can no longer sign in.');
+            // Archive (admin/archive.php): restoring it turns the account back on, like Turn on here.
+            mentora_archive_status($pdo, 'account', 'users', $id, ['status' => 'disabled'], ['status' => 'active'], [
+                'owner_id' => $id,
+                'category' => $user['role'],
+                'title' => $fullName,
+                'details' => $roles[$user['role']] . ' account · ' . $user['email'],
+                'reason' => 'turned_off',
+                'snapshot' => array_filter([
+                    'Name' => $fullName, 'Email' => $user['email'], 'User ID' => $user['user_code'] ?? '', 'Role' => $roles[$user['role']],
+                    'Pathway' => $user['role'] === 'applicant' ? $pathways[$user['pathway']] : '',
+                ]),
+            ]);
+            $pdo->commit();
+            mentora_flash($fullName . ' can no longer sign in. The account is listed in the Archive.');
         } elseif ($action === 'enable' && $user['status'] === 'disabled') {
             $pdo->prepare("UPDATE users SET status = 'active' WHERE id = ?")->execute([$id]);
+            mentora_archive_mark_restored($pdo, 'account', $id);
             mentora_flash(trim($user['first_name'] . ' ' . $user['last_name']) . ' can sign in again.');
         }
     } elseif ($action === 'resend' && in_array($user['status'], ['pending', 'approved'], true)) {
@@ -160,7 +177,6 @@ $statusBadge = [
         <h1><?= $user ? mentora_h(trim($user['first_name'] . ' ' . $user['last_name'])) : 'User not found' ?></h1>
         <p>Account details, access and workspace records.</p>
     </div>
-    <a class="admin-btn" href="user&amp;access_management.php">← Users &amp; access</a>
 </div>
 <?= mentora_flash_html() ?>
 <?php if ($invite) { mentora_render_invite_panel($invite, $adminName); } ?>

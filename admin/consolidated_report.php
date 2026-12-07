@@ -22,12 +22,10 @@ $presets = [
 <div class="admin-heading">
     <div>
         <h1>Consolidated report builder</h1>
-        <p>Choose a date range and group, then print or download a workspace summary.</p>
+        <p>Choose a date range and group, then export a workspace summary.</p>
     </div>
     <div class="admin-actions">
-        <a class="admin-btn" href="intern_reports.php">Intern reports<?= $navCounts['consolidated_report.php'] ? ' (' . (int) $navCounts['consolidated_report.php'] . ' waiting)' : '' ?></a><button class="admin-btn"
-            type="button"
-            onclick="window.print()">Print / save as PDF</button><a class="admin-btn primary" href="export.php?type=summary&amp;<?= mentora_h($query) ?>"><?= mentora_icon('download') ?>Download PDF</a>
+        <a class="admin-btn primary" href="export.php?type=summary&amp;<?= mentora_h($query) ?>"><?= mentora_icon('download') ?>Export PDF</a><a class="admin-btn" href="intern_reports.php">Intern reports<?= $navCounts['consolidated_report.php'] ? ' (' . (int) $navCounts['consolidated_report.php'] . ' waiting)' : '' ?></a><a class="admin-btn" href="eod_updates.php">End-of-day reports</a>
     </div>
 </div>
 <div class="admin-grid report-layout">

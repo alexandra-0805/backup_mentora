@@ -217,7 +217,7 @@ $statusBadge = ['submitted' => ['info', 'In review'], 'approved' => ['', 'Approv
             <h3>Your end-of-day reports</h3>
             <p class="panel-subtitle">Oldest first, with your total days and hours worked after every 5 days.</p>
         </div>
-        <?php if ($reports): ?><a class="admin-btn" href="reporting.php?format=pdf"><?= mentora_icon('download') ?>Download PDF</a><?php endif; ?>
+        <?php if ($reports): ?><a class="admin-btn" href="reporting.php?format=pdf"><?= mentora_icon('download') ?>Export PDF</a><?php endif; ?>
     </div>
     <?php mentora_eod_table($reports, 'my-reports', [
         'Status' => static function (array $report) use ($statusBadge): string {

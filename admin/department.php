@@ -3,6 +3,7 @@
 // and see who's in each and which skills the team is lacking (used by the AI screening, ai/skills.php).
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/screening.php';
+require_once __DIR__ . '/../includes/archive.php';
 
 if (mentora_is_post()) {
     mentora_post_user(['admin'], 'admin/department.php');
@@ -33,10 +34,24 @@ if (mentora_is_post()) {
     } elseif ($action === 'update') {
         $pdo->prepare('UPDATE departments SET name = ?, description = ?, required_skills = ? WHERE id = ?')->execute([$name, $description, $requiredSkills, $id]);
         mentora_flash('“' . $name . '” was updated.');
-    } elseif ($action === 'delete') {
+    } elseif ($action === 'delete' && ($department = mentora_archive_fetch($pdo, 'departments', $id))) {
+        $pdo->beginTransaction();
+        // Archive (admin/archive.php) first, with who and what was in it, so a restore puts them back in it.
+        $links = [];
+        foreach (['users', 'applications', 'clients', 'ai_reviews'] as $table) {
+            array_push($links, ...mentora_archive_links($pdo, $table, $table === 'applications' ? 'planned_department_id' : 'department_id', $id));
+        }
+        $people = count(array_merge([], ...array_column(array_filter($links, static fn($l) => $l['table'] === 'users'), 'ids')));
+        mentora_archive_row($pdo, 'department', 'departments', $department, [
+            'category' => 'admin',
+            'title' => (string) $department['name'],
+            'details' => trim(($department['description'] ?? '') . ' · ' . $people . ' ' . ($people === 1 ? 'person' : 'people') . ' in it', ' ·'),
+            'links' => $links,
+        ]);
         $pdo->prepare('UPDATE users SET department_id = NULL WHERE department_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM departments WHERE id = ?')->execute([$id]);
-        mentora_flash('Department deleted. Its people are now unassigned.');
+        $pdo->commit();
+        mentora_flash('Department deleted and saved in the Archive. Its people are now unassigned.');
     }
     mentora_redirect($next);
 }
@@ -86,6 +101,8 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
             data-bs-toggle="dialog"
             data-bs-target="#department-dialog"
             data-dept-open="add">+ Add department</button>
+        <a class="admin-btn" href="agent_list.php">Agent list</a>
+        <a class="admin-btn" href="clients.php">Clients</a>
     </div>
 </div>
 <?= mentora_flash_html() ?>

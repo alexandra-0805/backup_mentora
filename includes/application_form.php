@@ -97,13 +97,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     VALUES ('Resume', ?, ?, 'Application documents', 'in_review', ?, ?, ?, ?)")
                     ->execute([$formUser['id'], $formUser['id'], $stored['stored_name'], $stored['original_name'], $stored['mime'], $stored['size']]);
                 $pdo->prepare('UPDATE applications SET resume_document_id = ? WHERE id = ?')->execute([(int) $pdo->lastInsertId(), $applicationId]);
-                if ($resume) { // the new file replaces the old one
-                    $pdo->prepare('DELETE FROM documents WHERE id = ?')->execute([$resume['id']]);
+                if ($resume) { // the new file replaces the old one, which is kept in the Archive
+                    mentora_archive_delete_document($pdo, (int) $resume['id'], 'replaced', false);
                 }
             }
             $pdo->commit();
             if ($stored && $resume) {
-                mentora_delete_document_file($resume['stored_name']);
+                mentora_archive_file($resume['stored_name']);
             }
         } catch (PDOException $exception) {
             $pdo->rollBack();

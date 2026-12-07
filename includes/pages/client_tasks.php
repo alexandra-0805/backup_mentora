@@ -12,6 +12,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../client_work.php';
+require_once __DIR__ . '/../archive.php';
 
 $requestedWorkspace = (string) ($workspace ?? ''); // set by the wrapper page (admin/, agent/ or applicant/…/tasks.php)
 $workspace = in_array($requestedWorkspace, ['admin', 'agent', 'applicant'], true) ? $requestedWorkspace : 'agent';
@@ -48,8 +49,26 @@ if (mentora_is_post()) {
     }
 
     if ($action === 'delete') {
-        $pdo->prepare('DELETE FROM client_tasks WHERE id = ?')->execute([$id]);
-        mentora_flash('Task deleted.');
+        $task = mentora_archive_fetch($pdo, 'client_tasks', $id);
+        if ($task) {
+            $client = $pdo->prepare('SELECT name FROM clients WHERE id = ?');
+            $client->execute([$task['client_id']]);
+            $ownerId = (int) ($task['owner_id'] ?? 0) ?: null;
+            $pdo->beginTransaction();
+            mentora_archive_row($pdo, 'task', 'client_tasks', $task, [ // Archive (admin/archive.php) first
+                'owner_id' => $ownerId, // the owner's data (applicant / agent / admin), or whoever deleted it
+                'title' => (string) $task['title'],
+                'details' => trim(implode(' · ', array_filter([
+                    (string) $client->fetchColumn(),
+                    $ownerId ? mentora_archive_person_name($pdo, $ownerId) : 'No owner',
+                    MENTORA_TASK_STATUSES[$task['status']] ?? '',
+                    $task['due_date'] ? 'Due ' . date('d M Y', strtotime($task['due_date'])) : '',
+                ]))),
+            ]);
+            $pdo->prepare('DELETE FROM client_tasks WHERE id = ?')->execute([$id]);
+            $pdo->commit();
+        }
+        mentora_flash('Task deleted and saved in the Archive.');
         mentora_redirect($self);
     }
 
@@ -100,8 +119,9 @@ if (mentora_is_post()) {
 
 if ($isStaff) {
     $pageTitle = 'Tasks & deliverables';
-    // Agents open it from the Training tracker button (it isn't in their sidebar), so that stays highlighted.
-    $activePage = $workspace === 'agent' ? 'training_progress.php' : 'tasks.php';
+    // It isn't in either sidebar: agents open it from the Training tracker button, HR from the Clients button
+    // (Clients opens from Departments), so that page stays highlighted.
+    $activePage = $workspace === 'agent' ? 'training_progress.php' : 'department.php';
     require __DIR__ . '/../' . $workspace . '_layout.php';
     $assetBase = '../';
 } else {
@@ -151,8 +171,8 @@ $filterClient = (int) ($_GET['client'] ?? 0);
     </div>
     <?php if ($isStaff): ?>
         <div class="admin-actions">
-            <a class="admin-btn" href="clients.php">Clients</a>
             <button class="admin-btn primary" type="button" data-record-open="#task-dialog"<?= $clients ? '' : ' disabled title="Add a client first"' ?>>+ Add task</button>
+            <a class="admin-btn" href="clients.php">Clients</a>
         </div>
     <?php endif; ?>
 </div>

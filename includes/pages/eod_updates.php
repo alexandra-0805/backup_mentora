@@ -35,7 +35,7 @@ if (mentora_is_post()) {
 }
 
 $pageTitle = 'End-of-day reports';
-$activePage = 'eod_updates.php';
+$activePage = 'consolidated_report.php'; // not in the sidebar; highlight Reports (it opens from the End-of-day reports button there)
 mentora_require_login(['admin']); // checked before the page (and the PDF downloads below) is built
 
 $today = date('Y-m-d');
@@ -157,7 +157,6 @@ require __DIR__ . '/../admin_layout.php';
         <h1>End-of-day reports</h1>
         <p>Your own end-of-day reports, and everyone’s: interns, employees, agents and HR. Interns’ and employees’ reports are approved in Monitoring.</p>
     </div>
-    <div class="admin-actions"><a class="admin-btn" href="monitoring.php">Monitoring</a></div>
 </div>
 <?= mentora_flash_html() ?>
 <nav class="report-tabs" role="tablist" aria-label="End-of-day reports">
@@ -181,7 +180,7 @@ require __DIR__ . '/../admin_layout.php';
                 <h2 class="report-section-title">Your end-of-day reports</h2>
                 <p class="panel-subtitle">Oldest first, with your total days and hours worked after every 5 days.</p>
             </div>
-            <?php if ($myReports): ?><a class="admin-btn" href="eod_updates.php?tab=mine&amp;format=pdf"><?= mentora_icon('download') ?>Download PDF</a><?php endif; ?>
+            <?php if ($myReports): ?><a class="admin-btn" href="eod_updates.php?tab=mine&amp;format=pdf"><?= mentora_icon('download') ?>Export PDF</a><?php endif; ?>
         </div>
         <?php mentora_eod_table($myReports, 'my-eod-table', [], 'No end-of-day reports yet. Your first one will show here.'); ?>
     </section>
@@ -207,7 +206,7 @@ require __DIR__ . '/../admin_layout.php';
                 <h2 class="report-section-title"><?= mentora_h($person['name']) ?> <small class="panel-subtitle"><?= mentora_h($roleLabel($person)) ?> · <?= count($rows) ?> report<?= count($rows) === 1 ? '' : 's' ?></small></h2>
                 <p class="panel-subtitle">Oldest first, with the total days and hours worked after every 5 days.</p>
             </div>
-            <?php if ($rows): ?><a class="admin-btn" href="eod_updates.php?person=<?= (int) $person['id'] ?>&amp;format=pdf"><?= mentora_icon('download') ?>Download PDF</a><?php endif; ?>
+            <?php if ($rows): ?><a class="admin-btn" href="eod_updates.php?person=<?= (int) $person['id'] ?>&amp;format=pdf"><?= mentora_icon('download') ?>Export PDF</a><?php endif; ?>
         </div>
         <?php mentora_eod_table($rows, 'person-eod-table', $person['role'] !== 'applicant' ? [] : ['Status' => static fn(array $r): string => $statusHtml($r['status'])],
             $person['first_name'] . ' hasn’t sent an end-of-day report yet.'); ?>
@@ -227,7 +226,7 @@ require __DIR__ . '/../admin_layout.php';
     <section class="admin-panel data-panel">
         <div class="eod-table-head">
             <h2 class="report-section-title"><?= mentora_h($viewTitle) ?> <small class="panel-subtitle"><?= $allDays ? 'Newest first' : mentora_h(date('l', strtotime($day))) ?></small></h2>
-            <a class="admin-btn" href="eod_updates.php?tab=team<?= $dateLink ?>&amp;format=pdf"><?= mentora_icon('download') ?>Download PDF</a>
+            <a class="admin-btn" href="eod_updates.php?tab=team<?= $dateLink ?>&amp;format=pdf"><?= mentora_icon('download') ?>Export PDF</a>
         </div>
         <div class="table-scroll">
         <table class="admin-table eod-report-table" id="eod-day-table"<?= $allDays ? '' : ' data-no-pager' ?>>

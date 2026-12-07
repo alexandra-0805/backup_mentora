@@ -148,8 +148,7 @@ if (mentora_is_post()) {
         $query->execute([(int) ($_POST['document_id'] ?? 0), $userId]);
         $document = $query->fetch();
         if ($document) {
-            $pdo->prepare('DELETE FROM documents WHERE id = ?')->execute([$document['id']]);
-            mentora_delete_document_file($document['stored_name']);
+            mentora_archive_delete_document($pdo, (int) $document['id']); // HR keeps a copy in the Archive
             mentora_flash('Document removed.');
         }
     }

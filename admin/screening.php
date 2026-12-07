@@ -14,6 +14,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/screening.php';
 require_once __DIR__ . '/../includes/hiring_progress.php';
 require_once __DIR__ . '/../includes/intern_placement.php';
+require_once __DIR__ . '/../includes/archive.php';
 
 // Interns to place: interns whose evaluation is published, waiting for HR or an agent to assign their department.
 if (mentora_is_post() && ($_POST['action'] ?? '') === 'place_intern') {
@@ -106,7 +107,18 @@ if (mentora_is_post()) {
         mentora_redirect('admin/screening.php?view=accepted#r' . $userId);
     }
     if ($action === 'decline' && $application['status'] === 'pending') {
+        $pdo->beginTransaction();
         $pdo->prepare("UPDATE applications SET status = 'rejected', reviewed_at = NOW() WHERE id = ?")->execute([$application['id']]);
+        // Archive (admin/archive.php): restoring it puts the application back in screening, like Reopen.
+        mentora_archive_status($pdo, 'screening', 'applications', (int) $application['id'], ['status' => 'rejected'], ['status' => 'pending', 'reviewed_at' => null, 'planned_department_id' => null], [
+            'owner_id' => $userId,
+            'category' => 'applicant',
+            'title' => $name,
+            'details' => 'Employee VA screening · ' . $person['email'],
+            'reason' => 'declined',
+            'snapshot' => ['Name' => $name, 'Email' => $person['email'], 'Pathway' => 'Employee VA', 'Step' => 'AI screening'],
+        ]);
+        $pdo->commit();
         mentora_notify($pdo, $userId, 'Application update', 'Thank you for applying. Your application wasn’t selected this time; we’ll keep your details on file.', 'applicant/employee/overview.php');
         mentora_flash($name . '’s application was declined.');
         mentora_redirect($back);
@@ -117,6 +129,7 @@ if (mentora_is_post()) {
     }
     if ($action === 'reopen' && $application['status'] !== 'pending') {
         $pdo->prepare("UPDATE applications SET status = 'pending', reviewed_at = NULL, planned_department_id = NULL WHERE id = ?")->execute([$application['id']]);
+        mentora_archive_mark_restored($pdo, 'screening', (int) $application['id']);
         mentora_flash($name . '’s application is back in screening.');
         mentora_redirect('admin/screening.php?view=review#r' . $userId);
     }

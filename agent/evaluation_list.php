@@ -42,9 +42,24 @@ if (mentora_is_post()) {
         mentora_redirect('agent/individual_evaluation.php?id=' . $evaluationId);
     }
     if ($action === 'delete') {
-        $delete = $pdo->prepare("DELETE FROM evaluations WHERE id = ? AND status <> 'published'");
-        $delete->execute([(int) ($_POST['id'] ?? 0)]);
-        mentora_flash($delete->rowCount() ? 'Evaluation deleted.' : 'Published evaluations can’t be deleted.', $delete->rowCount() ? 'success' : 'error');
+        $evaluation = mentora_archive_fetch($pdo, 'evaluations', (int) ($_POST['id'] ?? 0));
+        $deleted = $evaluation !== null && $evaluation['status'] !== 'published';
+        if ($deleted) {
+            $person = mentora_archive_person_name($pdo, (int) $evaluation['user_id']);
+            $pdo->beginTransaction();
+            mentora_archive_row($pdo, 'evaluation', 'evaluations', $evaluation, [ // Archive (admin/archive.php) first
+                'owner_id' => (int) $evaluation['user_id'], // the person it's about
+                'title' => $evaluation['review_type'] . ($person ? ' · ' . $person : ''),
+                'details' => trim(implode(' · ', array_filter([
+                    ucfirst((string) $evaluation['status']),
+                    $evaluation['score'] !== null ? 'Score ' . $evaluation['score'] . ' / 5' : '',
+                    $evaluation['due_date'] ? 'Due ' . date('d M Y', strtotime($evaluation['due_date'])) : '',
+                ]))),
+            ]);
+            $pdo->prepare("DELETE FROM evaluations WHERE id = ? AND status <> 'published'")->execute([$evaluation['id']]);
+            $pdo->commit();
+        }
+        mentora_flash($deleted ? 'Evaluation deleted and saved in the Archive.' : 'Published evaluations can’t be deleted.', $deleted ? 'success' : 'error');
     }
     mentora_redirect('agent/evaluation_list.php');
 }

@@ -7,6 +7,7 @@
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/includes/auth_check.php';
 require_once __DIR__ . '/includes/feedback.php';
+require_once __DIR__ . '/includes/archive.php';
 
 $viewer = mentora_current_user();
 $isAdmin = $viewer !== null && $viewer['role'] === 'admin';
@@ -27,7 +28,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!mentora_csrf_valid($_POST['csrf_token'] ?? null)) {
         $errors['form'] = 'Your session expired. Please send the form again.';
     } elseif ($action === 'remove' && $isAdmin) {
-        $pdo->prepare('DELETE FROM site_feedback WHERE id = ?')->execute([(int) mentora_post_string('feedback_id')]);
+        $review = mentora_archive_fetch($pdo, 'site_feedback', (int) mentora_post_string('feedback_id'));
+        if ($review) {
+            $pdo->beginTransaction();
+            mentora_archive_row($pdo, 'feedback', 'site_feedback', $review, [ // Archive (admin/archive.php) first
+                'owner_id' => (int) ($review['user_id'] ?? 0) ?: null,
+                // A review written while signed in is that person's data; one from a visitor is filed under Admin.
+                'category' => mentora_archive_role($pdo, (int) ($review['user_id'] ?? 0) ?: null, 'admin'),
+                'title' => 'Review by ' . $review['name'],
+                'details' => $review['rating'] . ' / 5 · ' . mb_strimwidth((string) $review['comment'], 0, 200, '…'),
+            ]);
+            $pdo->prepare('DELETE FROM site_feedback WHERE id = ?')->execute([$review['id']]);
+            $pdo->commit();
+        }
         header('Location: feedback.php?removed=1#reviews');
         exit;
     } elseif ($action === 'post') {

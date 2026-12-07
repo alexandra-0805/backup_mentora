@@ -13,6 +13,7 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/account_invites.php';
 require_once __DIR__ . '/../includes/invite_panel.php';
+require_once __DIR__ . '/../includes/archive.php';
 
 $admin = mentora_require_login(['admin']);
 
@@ -71,11 +72,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['applications_flash'] = ['error' => 'The application could not be approved right now. Please try again.'];
         }
     } elseif ($action === 'reject' && in_array($applicant['status'], ['pending', 'approved'], true)) {
+        $fullName = trim($applicant['first_name'] . ' ' . $applicant['last_name']);
+        $pdo->beginTransaction();
         $pdo->prepare('DELETE FROM account_invites WHERE user_id = ? AND used_at IS NULL')->execute([$applicant['id']]);
         $pdo->prepare("UPDATE users SET status = 'rejected' WHERE id = ?")->execute([$applicant['id']]);
-        $_SESSION['applications_flash'] = ['notice' => trim($applicant['first_name'] . ' ' . $applicant['last_name']) . '’s application was declined. Any link sent earlier no longer works.'];
+        // Archive (admin/archive.php): restoring it puts the application back in Waiting, like Reopen.
+        mentora_archive_status($pdo, 'application', 'users', (int) $applicant['id'], ['status' => 'rejected'], ['status' => 'pending'], [
+            'owner_id' => (int) $applicant['id'],
+            'category' => 'applicant',
+            'title' => $fullName,
+            'details' => ($applicant['pathway'] === 'internship' ? 'Intern' : 'Employee VA') . ' application · ' . $applicant['email'],
+            'reason' => 'declined',
+            'snapshot' => ['Name' => $fullName, 'Email' => $applicant['email'], 'Pathway' => $applicant['pathway'] === 'internship' ? 'Intern' : 'Employee VA', 'Status before' => $applicant['status'] === 'approved' ? 'Link sent' : 'Waiting'],
+        ]);
+        $pdo->commit();
+        $_SESSION['applications_flash'] = ['notice' => $fullName . '’s application was declined and saved in the Archive. Any link sent earlier no longer works.'];
     } elseif ($action === 'reopen' && $applicant['status'] === 'rejected') {
         $pdo->prepare("UPDATE users SET status = 'pending' WHERE id = ?")->execute([$applicant['id']]);
+        mentora_archive_mark_restored($pdo, 'application', (int) $applicant['id']);
         $_SESSION['applications_flash'] = ['notice' => trim($applicant['first_name'] . ' ' . $applicant['last_name']) . '’s application is waiting for confirmation again.'];
         $view = 'pending';
     } else {
@@ -128,6 +142,9 @@ $pathwayLabel = static fn(string $pathway): string => $pathway === 'internship' 
     </div>
     <div class="admin-actions">
         <a class="admin-btn primary" href="../auth/signup.php">+ Add applicant</a>
+        <a class="admin-btn" href="employee_list.php">Employee list</a>
+        <?php $internsToPlace = (int) ($navCounts['intern_list.php'] ?? 0); ?>
+        <a class="admin-btn" href="intern_list.php">Intern list<?= $internsToPlace > 0 ? ' (' . $internsToPlace . ' to place)' : '' ?></a>
     </div>
 </div>
 

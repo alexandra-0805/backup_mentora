@@ -37,7 +37,11 @@ $count = static fn(string $key, string $value): int => count(array_filter($users
         <p>Manage workspace accounts, keep access proportional to each role, and review who can sign in.</p>
     </div>
     <div class="admin-actions">
-        <a class="admin-btn" href="export.php?type=users"><?= mentora_icon('download') ?>Export access audit</a>    </div>
+        <a class="admin-btn" href="export.php?type=users"><?= mentora_icon('download') ?>Export access audit</a>
+        <a class="admin-btn" href="staff_accounts.php">Staff accounts</a>
+        <?php $archived = (int) $pdo->query('SELECT COUNT(*) FROM archive WHERE restored_at IS NULL')->fetchColumn(); ?>
+        <a class="admin-btn" href="archive.php">Archive<?= $archived > 0 ? ' (' . $archived . ')' : '' ?></a>
+    </div>
 </div>
 <?= mentora_flash_html() ?>
 <div class="metric-grid">

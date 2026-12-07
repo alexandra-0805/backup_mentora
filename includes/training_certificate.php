@@ -100,10 +100,9 @@ function mentora_handle_certificate_post(PDO $pdo, array $staff, array $person, 
 
     if ($action === 'remove_certificate') {
         foreach ($previous as $document) {
-            $pdo->prepare('DELETE FROM documents WHERE id = ?')->execute([$document['id']]);
-            mentora_delete_document_file($document['stored_name']);
+            mentora_archive_delete_document($pdo, (int) $document['id']); // kept in the Archive
         }
-        return [true, 'Certificate removed.'];
+        return [true, 'Certificate removed and saved in the Archive.'];
     }
 
     $file = $_FILES['certificate'] ?? null;
@@ -128,9 +127,8 @@ function mentora_handle_certificate_post(PDO $pdo, array $staff, array $person, 
             $stored['mime'],
             $stored['size']
         ]);
-    foreach ($previous as $document) { // the new file replaces the old one
-        $pdo->prepare('DELETE FROM documents WHERE id = ?')->execute([$document['id']]);
-        mentora_delete_document_file($document['stored_name']);
+    foreach ($previous as $document) { // the new file replaces the old one, which is kept in the Archive
+        mentora_archive_delete_document($pdo, (int) $document['id'], 'replaced');
     }
 
     $complete = mentora_training_complete($pdo, $userId, $person['pathway']);

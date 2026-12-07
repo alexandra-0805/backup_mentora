@@ -10,6 +10,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../client_work.php';
+require_once __DIR__ . '/../archive.php';
 
 $workspace = ($workspace ?? 'agent') === 'admin' ? 'admin' : 'agent';
 $self = $workspace . '/clients.php';
@@ -26,9 +27,16 @@ if (mentora_is_post()) {
             mentora_flash('Only HR can delete a client.', 'error');
         } elseif ((int) $tasks->fetchColumn() > 0) {
             mentora_flash('This client still has tasks. Delete or move its tasks first, or set the client to Ended.', 'error');
-        } else {
+        } elseif ($client = mentora_archive_fetch($pdo, 'clients', $id)) {
+            $pdo->beginTransaction();
+            mentora_archive_row($pdo, 'client', 'clients', $client, [ // Archive (admin/archive.php) first
+                'category' => 'admin', // only HR deletes clients
+                'title' => (string) $client['name'],
+                'details' => trim(implode(' · ', array_filter([MENTORA_CLIENT_STATUSES[$client['status']] ?? '', $client['contact_name'] ?? '', $client['contact_email'] ?? '']))),
+            ]);
             $pdo->prepare('DELETE FROM clients WHERE id = ?')->execute([$id]);
-            mentora_flash('Client deleted.');
+            $pdo->commit();
+            mentora_flash('Client deleted and saved in the Archive.');
         }
         mentora_redirect($self);
     }
@@ -90,8 +98,9 @@ if (mentora_is_post()) {
 }
 
 $pageTitle = 'Clients';
-// Agents open Clients from the Department candidates button (it isn't in their sidebar), so that stays highlighted.
-$activePage = $workspace === 'agent' ? 'candidates.php' : 'clients.php';
+// It isn't in either sidebar: agents open Clients from the Department candidates button, HR from the Departments
+// button, so that page stays highlighted.
+$activePage = $workspace === 'agent' ? 'candidates.php' : 'department.php';
 require __DIR__ . '/../' . $workspace . '_layout.php';
 
 $isAdmin = ($_SESSION['user']['role'] ?? '') === 'admin';
@@ -116,8 +125,8 @@ $assetBase = '../';
         <p>Who Mentora works for: details, service scope, shared folder and the Mentora owner of each client.</p>
     </div>
     <div class="admin-actions">
-        <a class="admin-btn" href="tasks.php">Tasks &amp; deliverables</a>
         <button class="admin-btn primary" type="button" data-record-open="#client-dialog">+ Add client</button>
+        <a class="admin-btn" href="tasks.php">Tasks &amp; deliverables</a>
     </div>
 </div>
 <?= mentora_flash_html() ?>

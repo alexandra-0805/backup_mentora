@@ -27,8 +27,30 @@ function mentora_pdf(string $title, string $fileName, array $header, iterable $r
         $cells[] = array_map(static fn($cell): string => (string) $cell, array_values((array) $row));
     }
     $subtitle = 'Generated ' . date('d M Y, g:i A') . ' · ' . count($cells) . ' record' . (count($cells) === 1 ? '' : 's');
-    $pdf = mentora_pdf_table($title, $subtitle, array_map('strval', $header), $cells);
+    mentora_pdf_send(mentora_pdf_table($title, $subtitle, array_map('strval', $header), $cells), $fileName);
+}
 
+/**
+ * Like mentora_pdf(), for several tables in one file: each section ['title' => ..., 'header' => [...], 'rows' => [...]]
+ * starts on a new page with its own title and header row.
+ */
+function mentora_pdf_sections(string $title, string $fileName, array $sections): never
+{
+    $pages = [];
+    foreach ($sections as $section) {
+        $cells = [];
+        foreach ($section['rows'] as $row) {
+            $cells[] = array_map(static fn($cell): string => (string) $cell, array_values((array) $row));
+        }
+        $subtitle = 'Generated ' . date('d M Y, g:i A') . ' · ' . count($cells) . ' record' . (count($cells) === 1 ? '' : 's');
+        array_push($pages, ...mentora_pdf_table_pages((string) $section['title'], $subtitle, array_map('strval', $section['header']), $cells));
+    }
+    mentora_pdf_send(mentora_pdf_finish($pages, $title), $fileName);
+}
+
+/** Send a built PDF as a download and stop. */
+function mentora_pdf_send(string $pdf, string $fileName): never
+{
     header('Content-Type: application/pdf');
     header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '_', $fileName) . '"');
     header('Content-Length: ' . strlen($pdf));
@@ -40,6 +62,12 @@ function mentora_pdf(string $title, string $fileName, array $header, iterable $r
 
 /** Build the PDF file (as a string) for a titled table. */
 function mentora_pdf_table(string $title, string $subtitle, array $header, array $rows): string
+{
+    return mentora_pdf_finish(mentora_pdf_table_pages($title, $subtitle, $header, $rows), $title);
+}
+
+/** A titled table laid out as page contents (no footer yet; see mentora_pdf_finish()). */
+function mentora_pdf_table_pages(string $title, string $subtitle, array $header, array $rows): array
 {
     [$pageWidth, $pageHeight] = MENTORA_PDF_PAGE;
     $margin = MENTORA_PDF_MARGIN;
@@ -124,7 +152,14 @@ function mentora_pdf_table(string $title, string $subtitle, array $header, array
     }
     $pages[] = $page;
 
-    // Footer on every page, now that the page count is known.
+    return $pages;
+}
+
+/** Add the footer (title, page X of Y) to every page and build the PDF file. */
+function mentora_pdf_finish(array $pages, string $title): string
+{
+    [$pageWidth] = MENTORA_PDF_PAGE;
+    $margin = MENTORA_PDF_MARGIN;
     $footerLeft = mentora_pdf_text('Mentora · ' . $title);
     foreach ($pages as $number => &$content) {
         $right = 'Page ' . ($number + 1) . ' of ' . count($pages);

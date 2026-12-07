@@ -49,18 +49,11 @@ $navCounts['intern_list.php'] = mentora_interns_to_place_count($pdo);
 
 $adminNav = [
     'dashboard.php'              => 'Dashboard', // screening.php (AI screening) opens from the Dashboard button, so it isn't listed
-    'applications.php'           => 'Applications',
-    'employee_list.php'          => 'Employee list', // employee_hours.php opens from here (Employee hours button), so it isn't listed
-    'intern_list.php'            => 'Intern list', // intern_hours.php opens from here (Internship hours button), so it isn't listed
-    'agent_list.php'             => 'Agent list',
-    'department.php'             => 'Departments',
-    'clients.php'                => 'Clients', // client work: includes/client_work.php
-    'tasks.php'                  => 'Tasks & deliverables',
-    'eod_updates.php'            => 'End-of-day reports',
+    'applications.php'           => 'Applications', // employee_list.php and intern_list.php open from here (buttons), so they aren't listed
+    'department.php'             => 'Departments', // agent_list.php and clients.php open from here (buttons), and tasks.php from Clients, so they aren't listed
     'monitoring.php'             => 'Monitoring',
-    'consolidated_report.php'    => 'Reports', // intern_reports.php opens from here (Intern reports button), so it isn't listed
-    'user&access_management.php' => 'Users & access',
-    'staff_accounts.php'         => 'Staff accounts',
+    'consolidated_report.php'    => 'Reports', // intern_reports.php and eod_updates.php open from here (buttons), so they aren't listed
+    'user&access_management.php' => 'Users & access', // staff_accounts.php and archive.php open from here (buttons), so they aren't listed
     'settings.php'               => 'Settings',
 ];
 ?>

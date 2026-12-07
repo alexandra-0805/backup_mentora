@@ -1,5 +1,5 @@
 <?php
-// PDF downloads for HR: ?type=employees | interns | agents | users | social | screening | attendance&date= | summary&from=&to=&scope=
+// PDF downloads for HR: ?type=employees | interns | agents | users | social | screening | intern_reports | attendance&date= | summary&from=&to=&scope=
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/workflow.php';
 require_once __DIR__ . '/../includes/pdf_export.php';
@@ -149,6 +149,34 @@ switch ($type) {
             ['Measure', 'Value'],
             $rows
         );
+    case 'intern_reports':
+        // Intern reports page: the interns HR can employ now, then every agent report with its summary.
+        require_once __DIR__ . '/../includes/intern_reports.php';
+        $verdicts = MENTORA_REPORT_VERDICTS + ['ready_only' => ['Ready · no agent report yet', 'info']];
+        $employable = array_map(static fn(array $intern): array => [
+            $intern['name'], $intern['email'], $intern['department_name'] ?? 'No team', $intern['agent_name'] ?? 'No agent',
+            $intern['ai'] ? $intern['ai']['tier'] . ' · ' . (int) $intern['ai']['score'] . '/100' : '—',
+            $intern['percent'] . '%', mentora_hours($intern['hours_logged']),
+            $intern['recommended_by'] ? implode(', ', $intern['recommended_by']) : '—', $verdicts[$intern['verdict']][0],
+        ], mentora_employable_interns($pdo));
+        $reports = array_map(static function (array $report): array {
+            $findings = array_map(static fn(array $f): string => $f['name'] . ' (' . ($f['department'] ?? 'No team') . '): '
+                . (MENTORA_REPORT_VERDICTS[$f['verdict']][0] ?? '—') . ($f['recommended'] ? ', recommended' : '')
+                . ($f['tier'] ? ' · ' . $f['tier'] . ' ' . (int) $f['score'] . '/100' : '') . ($f['reason'] ? ' — ' . $f['reason'] : ''),
+                mentora_ai_decode($report['ai_findings']));
+            $reviewed = $report['status'] === 'reviewed';
+            return [
+                $report['title'], $report['agent_name'] ?? 'Agent', date('d M Y, g:i A', strtotime($report['created_at'])),
+                $reviewed ? 'Reviewed by HR' : 'Waiting for HR', $report['ai_summary'] ?: 'Summary not available yet.',
+                implode("\n", $findings) ?: '—',
+                $reviewed ? ($report['reviewer_name'] ?? 'HR') . ', ' . date('d M Y', strtotime($report['reviewed_at'])) . ($report['review_note'] ? ': “' . $report['review_note'] . '”' : '') : '—',
+                $report['body'],
+            ];
+        }, mentora_agent_reports($pdo));
+        mentora_pdf_sections('Intern reports', "mentora-intern-reports-{$stamp}.pdf", [
+            ['title' => 'Interns you can employ', 'header' => ['Intern', 'Email', 'Team', 'Agent', 'Assessment', 'Training', 'Hours', 'Recommended by', 'Verdict'], 'rows' => $employable],
+            ['title' => 'Agent reports', 'header' => ['Report', 'Agent', 'Sent', 'Status', 'Summary', 'Interns', 'HR review', 'Full report'], 'rows' => $reports],
+        ]);
     case 'social':
         // Social profile monitoring for every active intern (Student VA) and employee (Professional VA).
         mentora_pdf('Social profiles', "mentora-social-profiles-{$stamp}.pdf", mentora_social_export_header(), mentora_social_export_rows($pdo));

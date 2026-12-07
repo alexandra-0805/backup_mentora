@@ -908,6 +908,34 @@ try {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
 
+    // Archive: a copy of every work record removed from the site (declined, turned off, deleted or replaced), so HR
+    // can look at it again and restore it (admin/archive.php, helpers in includes/archive.php). category is whose
+    // data it is (applicant, agent or admin); data holds the removed row (JSON) and how to put it back; a removed
+    // file is moved to uploads/archive/ (file_name) instead of being deleted.
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS archive (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            category ENUM("applicant", "agent", "admin") NOT NULL,
+            record_type VARCHAR(40) NOT NULL,
+            record_id BIGINT UNSIGNED NULL,
+            owner_id INT UNSIGNED NULL,
+            title VARCHAR(255) NOT NULL,
+            details VARCHAR(500) NULL,
+            reason ENUM("declined", "turned_off", "deleted", "replaced") NOT NULL DEFAULT "deleted",
+            data LONGTEXT NOT NULL,
+            file_name VARCHAR(80) NULL,
+            archived_by INT UNSIGNED NULL,
+            archived_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            restored_at DATETIME NULL,
+            restored_by INT UNSIGNED NULL,
+            KEY idx_archive_category (category, archived_at),
+            KEY idx_archive_record (record_type, record_id),
+            CONSTRAINT fk_archive_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE SET NULL,
+            CONSTRAINT fk_archive_archived_by FOREIGN KEY (archived_by) REFERENCES users(id) ON DELETE SET NULL,
+            CONSTRAINT fk_archive_restored_by FOREIGN KEY (restored_by) REFERENCES users(id) ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+
     // End-of-day report format (includes/eod_report.php): date, day, time in, time out, hours worked, tasks
     // completed, notes. Interns' and employees' reports stay in work_reports (approval and approved hours as
     // before: report_date, hours, summary = tasks completed, notes); agents' own are in eod_updates
