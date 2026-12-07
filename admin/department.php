@@ -12,6 +12,29 @@ if (mentora_is_post()) {
     $description = mb_substr(trim((string) ($_POST['description'] ?? '')), 0, 255);
     $requiredSkills = implode(', ', mentora_parse_skill_list((string) ($_POST['required_skills'] ?? '')));
     $id = (int) ($_POST['id'] ?? 0);
+    // The department's one agent (empty: none). Picking an agent who leads another department moves them here.
+    $agentId = (int) ($_POST['agent_id'] ?? 0) ?: null;
+    $agents = array_column($pdo->query("SELECT id, CONCAT(first_name, ' ', last_name) AS name, department_id FROM users WHERE role = 'agent' AND status <> 'disabled'")->fetchAll(), null, 'id');
+    $setAgent = static function (PDO $pdo, int $departmentId, string $department) use ($agentId, $agents): string {
+        $other = mentora_department_agent($pdo, $departmentId, (int) $agentId); // an agent there besides the one picked
+        $alreadyHere = $agentId !== null && (int) $agents[$agentId]['department_id'] === $departmentId;
+        if ($other === null && ($agentId === null || $alreadyHere)) {
+            return ''; // nothing changes
+        }
+        $pdo->prepare("UPDATE users SET department_id = NULL WHERE role = 'agent' AND department_id = ? AND id <> ?")->execute([$departmentId, (int) $agentId]);
+        if ($agentId === null) {
+            return ' It has no agent now.';
+        }
+        if ($alreadyHere) {
+            return ' ' . $agents[$agentId]['name'] . ' is its only agent now.';
+        }
+        $left = (int) $agents[$agentId]['department_id'];
+        $pdo->prepare("UPDATE users SET department_id = ? WHERE id = ? AND role = 'agent'")->execute([$departmentId, $agentId]);
+        mentora_notify($pdo, $agentId, 'You now lead ' . $department, 'Its interns and employees are your team.', 'agent/intern_directory.php?scope=mine');
+        $leftName = $left ? (string) $pdo->query('SELECT name FROM departments WHERE id = ' . $left)->fetchColumn() : '';
+
+        return ' ' . $agents[$agentId]['name'] . ' is its agent now.' . ($leftName !== '' ? ' ' . $leftName . ' has no agent until you pick one.' : '');
+    };
     $taken = static function (PDO $pdo, string $name, int $exceptId): bool {
         $query = $pdo->prepare('SELECT COUNT(*) FROM departments WHERE name = ? AND id <> ?');
         $query->execute([$name, $exceptId]);
@@ -26,14 +49,23 @@ if (mentora_is_post()) {
     } elseif (in_array($action, ['add', 'update'], true) && $taken($pdo, $name, $action === 'update' ? $id : 0)) {
         mentora_flash('A department called “' . $name . '” already exists.', 'error');
         $next = $formAgain;
+    } elseif (in_array($action, ['add', 'update'], true) && $agentId !== null && !isset($agents[$agentId])) {
+        mentora_flash('Please choose an agent from the list.', 'error');
+        $next = $formAgain;
     } elseif ($action === 'add') {
+        $pdo->beginTransaction();
         $pdo->prepare('INSERT INTO departments (name, description, required_skills) VALUES (?, ?, ?)')->execute([$name, $description, $requiredSkills]);
+        $agentNote = $setAgent($pdo, (int) $pdo->lastInsertId(), $name);
+        $pdo->commit();
         $another = ($_POST['then'] ?? '') === 'another';
-        mentora_flash('“' . $name . '” was added.' . ($another ? ' Add the next one.' : ''));
+        mentora_flash('“' . $name . '” was added.' . $agentNote . ($another ? ' Add the next one.' : ''));
         $next = $another ? 'admin/department.php?add=1' : 'admin/department.php';
     } elseif ($action === 'update') {
+        $pdo->beginTransaction();
         $pdo->prepare('UPDATE departments SET name = ?, description = ?, required_skills = ? WHERE id = ?')->execute([$name, $description, $requiredSkills, $id]);
-        mentora_flash('“' . $name . '” was updated.');
+        $agentNote = $setAgent($pdo, $id, $name);
+        $pdo->commit();
+        mentora_flash('“' . $name . '” was updated.' . $agentNote);
     } elseif ($action === 'delete' && ($department = mentora_archive_fetch($pdo, 'departments', $id))) {
         $pdo->beginTransaction();
         // Archive (admin/archive.php) first, with who and what was in it, so a restore puts them back in it.
@@ -70,6 +102,8 @@ $departments = $pdo->query("SELECT d.id,
         SUM(u.role = 'applicant' AND u.pathway = 'employee_va') AS employees,
         -- Its agents: they see everyone in the department on their pages (mentora_agent_team_sql()).
         GROUP_CONCAT(CASE WHEN u.role = 'agent' THEN CONCAT(u.first_name, ' ', u.last_name) END ORDER BY u.first_name SEPARATOR ', ') AS agent_names,
+        -- Its one agent, picked in the dialog (includes an agent who hasn't signed in yet).
+        (SELECT MIN(ag.id) FROM users ag WHERE ag.role = 'agent' AND ag.status <> 'disabled' AND ag.department_id = d.id) AS agent_id,
         -- Accepted by HR for this department, joining at their Department step (applications.planned_department_id).
         (SELECT COUNT(*) FROM applications pa JOIN users pu ON pu.id = pa.user_id AND pu.status = 'active' AND pu.department_id IS NULL
          WHERE pa.planned_department_id = d.id) AS joining
@@ -88,6 +122,9 @@ $unassigned = $pdo->query("SELECT u.id, u.first_name, u.last_name, u.role, u.pat
 // Reopen the form after "Save & add another" (?add=1) or after an error (?add=1 / ?edit=ID).
 $reopen = isset($_GET['add']) ? 'add' : ((int) ($_GET['edit'] ?? 0) > 0 ? 'edit-' . (int) $_GET['edit'] : '');
 $skillMap = mentora_department_skill_map($pdo);
+$agentOptions = $pdo->query("SELECT u.id, u.first_name, u.last_name, d.name AS department_name
+    FROM users u LEFT JOIN departments d ON d.id = u.department_id
+    WHERE u.role = 'agent' AND u.status <> 'disabled' ORDER BY u.first_name, u.last_name")->fetchAll();
 $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
 ?>
 <div class="admin-heading">
@@ -127,7 +164,7 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
                 <th>Department</th>
                 <th>Description</th>
                 <th>People assigned</th>
-                <th>Agents</th>
+                <th>Agent</th>
                 <th>Lacking skills</th>
                 <th>Actions</th>
             </tr>
@@ -140,8 +177,8 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
                 : '' ?></small>
             </td>
             <td><?= $department['agent_names'] !== null
-                ? mentora_h($department['agent_names'])
-                : '<small class="panel-subtitle">No agent yet</small>' ?></td>
+                ? mentora_h($department['agent_names']) . ((int) $department['agents'] > 1 ? '<br><small class="badge warn">One agent per department: pick one in Edit</small>' : '')
+                : '<small class="panel-subtitle">No agent yet · pick one in Edit</small>' ?></td>
             <td><?= $skills['required']
                 ? mentora_skill_chips($skills['lacking'], $skills['lacking'], 'No gaps') . '<br><small>' . count($skills['required']) . ' required skills</small>'
                 : '<small class="panel-subtitle">Add required skills to find gaps</small>' ?></td>
@@ -154,7 +191,8 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
                     data-dept-id="<?= (int) $department['id'] ?>"
                     data-dept-name="<?= mentora_h($department['name']) ?>"
                     data-dept-description="<?= mentora_h($department['description']) ?>"
-                    data-dept-skills="<?= mentora_h($department['required_skills'] ?? '') ?>">Edit</button>
+                    data-dept-skills="<?= mentora_h($department['required_skills'] ?? '') ?>"
+                    data-dept-agent="<?= (int) $department['agent_id'] ?: '' ?>">Edit</button>
                 <form method="post"><?= mentora_csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int) $department['id'] ?>"><button class="admin-btn" type="submit" data-confirm-title="Delete <?= mentora_h($department['name']) ?>?" data-confirm="<?= (int) $department['people'] ?> people will become unassigned. You can assign them to another department." data-confirm-tone="danger" data-confirm-action="Delete">Delete</button>
                 </form>
             </td></tr>
@@ -194,6 +232,14 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
                 <label for="dept-skills">Required skills</label><textarea id="dept-skills" name="required_skills" rows="3" maxlength="2000" placeholder="Separate with commas" data-dept-field="required_skills"></textarea>
                 <small>Separate with commas. Screening finds which of these the team is lacking and notifies you and the department when an applicant has them.</small>
             </div>
+            <div class="field">
+                <label for="dept-agent">Department agent</label><select id="dept-agent" name="agent_id" data-dept-field="agent_id">
+                    <option value="">No agent yet</option>
+                    <?php foreach ($agentOptions as $agent): ?>
+                    <option value="<?= (int) $agent['id'] ?>"><?= mentora_h($agent['first_name'] . ' ' . $agent['last_name'] . ($agent['department_name'] !== null ? ' · leads ' . $agent['department_name'] : '')) ?></option>
+                    <?php endforeach; ?></select>
+                <small>Each department has one agent. They see its interns and employees as their team and can add people to it. Picking an agent who leads another department moves them here.</small>
+            </div>
         </div>
         <div class="dialog-footer">
             <button type="button" class="btn-solid theme-secondary" data-bs-dismiss="dialog">Cancel</button>
@@ -218,6 +264,7 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
             field('name').value = editing ? button.dataset.deptName : '';
             field('description').value = editing ? button.dataset.deptDescription : '';
             field('required_skills').value = editing ? button.dataset.deptSkills : '';
+            field('agent_id').value = editing ? button.dataset.deptAgent : '';
             title.textContent = editing ? 'Edit ' + button.dataset.deptName : 'Add a department';
             save.textContent = editing ? 'Save changes' : 'Add department';
             another.hidden = editing;

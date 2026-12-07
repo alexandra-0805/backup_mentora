@@ -65,6 +65,9 @@ if (mentora_is_post()) {
                 $emailTaken($pdo, $email, $id) => 'Another account already uses that email.',
                 !isset($roles[$role]) || !isset($pathways[$pathway]) => 'Please choose a role and pathway.',
                 !$validDepartment || !$validAgent => 'Please choose a department and agent from the list.',
+                // One agent per department.
+                $role === 'agent' && $departmentId !== null && ($leader = mentora_department_agent($pdo, $departmentId, $id)) !== null
+                    => $leader['name'] . ' is already that department’s agent. Each department has one agent: change it in Departments.',
                 default => null,
             });
     if ($formError !== null) {

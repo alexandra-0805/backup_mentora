@@ -240,6 +240,167 @@ function mentora_person_agents(PDO $pdo, array $person): array
     return $query->fetchAll();
 }
 
+/* ---------- One agent per department ----------
+ * Each department has one agent (users.department_id on the agent's account). HR picks them in Departments;
+ * Staff accounts and User details refuse a second agent in the same department. */
+
+/** The department's agent other than $exceptId (any account that isn't turned off): ['id', 'name'], or null. */
+function mentora_department_agent(PDO $pdo, int $departmentId, int $exceptId = 0): ?array
+{
+    $query = $pdo->prepare("SELECT id, CONCAT(first_name, ' ', last_name) AS name FROM users
+        WHERE role = 'agent' AND status <> 'disabled' AND department_id = ? AND id <> ? ORDER BY id LIMIT 1");
+    $query->execute([$departmentId, $exceptId]);
+
+    return $query->fetch() ?: null;
+}
+
+/* ---------- Adding people to a team ----------
+ * Agents add interns and employees to their own department from the directory (agent/intern_directory.php,
+ * Assigned team); HR can add them to any department there. Only people with no department who reached their
+ * team step (interns: Team assignment, employees: Department) can be added. */
+
+/**
+ * People who can be added to $departmentId's team (or any team when null): id, name, user_code, email, pathway,
+ * planned_department_id, planned_department_name. An employee HR accepted for another department is left out.
+ */
+function mentora_team_candidates(PDO $pdo, ?int $departmentId = null): array
+{
+    require_once __DIR__ . '/step_rules.php';
+    $query = $pdo->prepare(
+        "SELECT u.id, u.user_code, u.first_name, u.last_name, u.email, u.pathway, a.planned_department_id, pd.name AS planned_department_name
+         FROM users u
+         LEFT JOIN applications a ON a.id = (SELECT MAX(id) FROM applications WHERE user_id = u.id)
+         LEFT JOIN departments pd ON pd.id = a.planned_department_id
+         WHERE u.role = 'applicant' AND u.status = 'active' AND u.department_id IS NULL
+           AND ((u.pathway = 'internship' AND " . mentora_step_rule_sql('internship', 4, 'u.id') . ")
+             OR (u.pathway = 'employee_va' AND " . mentora_step_rule_sql('employee_va', 5, 'u.id') . "
+                 AND (? IS NULL OR a.planned_department_id IS NULL OR a.planned_department_id = ?)))
+         ORDER BY u.pathway = 'internship' DESC, u.first_name, u.last_name"
+    );
+    $query->execute([$departmentId, $departmentId]);
+    $people = $query->fetchAll();
+    foreach ($people as &$person) {
+        $person['name'] = trim($person['first_name'] . ' ' . $person['last_name']);
+    }
+    unset($person);
+
+    return $people;
+}
+
+/**
+ * Add a person to a department's team. Agents ($me role agent) can only add to their own department, and an intern
+ * gets them as supervising agent. Notifies the person, the department's agent and HR.
+ * @return array{0: bool, 1: string} [saved, message for the flash]
+ */
+function mentora_add_to_team(PDO $pdo, array $me, int $userId, int $departmentId): array
+{
+    $isAdmin = $me['role'] === 'admin';
+    $myDepartment = $isAdmin ? null : mentora_agent_department($pdo, (int) $me['id']);
+    $departments = array_column(mentora_departments($pdo), 'name', 'id');
+    $candidates = array_column(mentora_team_candidates($pdo, $isAdmin ? null : $myDepartment), null, 'id');
+    $person = $candidates[$userId] ?? null;
+    $error = match (true) {
+        !$isAdmin && $myDepartment === null => 'HR hasn’t assigned you to a department yet, so you can’t add people to a team.',
+        !$isAdmin && $departmentId !== $myDepartment => 'You can only add people to your own department.',
+        !isset($departments[$departmentId]) => 'Please choose a department from the list.',
+        $person === null => 'That person can’t be added. They may already have a team or not have reached their team step yet.',
+        $person['pathway'] === 'employee_va' && $person['planned_department_id'] !== null && (int) $person['planned_department_id'] !== $departmentId
+            => 'HR accepted ' . $person['name'] . ' for ' . $person['planned_department_name'] . '. Change it from their User details.',
+        default => null,
+    };
+    if ($error !== null) {
+        return [false, $error];
+    }
+    $department = $departments[$departmentId];
+    $isIntern = $person['pathway'] === 'internship';
+    $leader = $isAdmin ? mentora_department_agent($pdo, $departmentId) : ['id' => (int) $me['id'], 'name' => $me['name']];
+    try {
+        $pdo->beginTransaction();
+        // Interns get the department's agent as supervising agent (when they don't have one already).
+        $pdo->prepare('UPDATE users SET department_id = ?, agent_id = IF(? AND agent_id IS NULL, ?, agent_id) WHERE id = ? AND department_id IS NULL')
+            ->execute([$departmentId, (int) ($isIntern && $leader !== null), $leader['id'] ?? null, $userId]);
+        mentora_notify($pdo, $userId, 'You’ve been added to ' . $department,
+            $isIntern ? 'See your team and supervising agent in your workspace.' : 'See your department in your workspace.',
+            'applicant/' . ($isIntern ? 'intern/team-agent.php' : 'employee/department.php'));
+        $title = $person['name'] . ' joined ' . $department;
+        $body = $me['name'] . ' added them to the team.';
+        if ($leader !== null && (int) $leader['id'] !== (int) $me['id']) {
+            mentora_notify($pdo, (int) $leader['id'], $title, $body, 'agent/intern_directory.php?scope=mine');
+        }
+        mentora_notify_roles($pdo, ['admin'], $title, $body, 'agent/intern_directory.php?scope=mine', (int) $me['id']);
+        $pdo->commit();
+
+        return [true, $person['name'] . ' was added to ' . $department . '.'];
+    } catch (Throwable $exception) {
+        $pdo->rollBack();
+        error_log('Mentora add to team failed: ' . $exception->getMessage());
+
+        return [false, 'They couldn’t be added. Please try again.'];
+    }
+}
+
+/**
+ * Can this agent remove the person from their team? True when the person is in the agent's department, joining it
+ * (an employee HR accepted for it) or supervised by the agent. $person: a mentora_workspace_people() / mentora_person() row.
+ */
+function mentora_can_remove_from_team(array $person, int $agentId, ?int $agentDepartment): bool
+{
+    return (int) ($person['agent_id'] ?? 0) === $agentId
+        || ($agentDepartment !== null && ((int) ($person['department_id'] ?? 0) === $agentDepartment
+            || (empty($person['department_id']) && (int) ($person['planned_department_id'] ?? 0) === $agentDepartment)));
+}
+
+/**
+ * An agent removes a person from their team: out of the agent's department (and the department they were joining),
+ * and no longer supervised by the agent. They go back to waiting for a team, so they can be added again.
+ * Notifies the person and HR (to pick another team).
+ * @return array{0: bool, 1: string} [saved, message for the flash]
+ */
+function mentora_remove_from_team(PDO $pdo, array $me, int $userId): array
+{
+    $agentId = (int) $me['id'];
+    $myDepartment = mentora_agent_department($pdo, $agentId);
+    $person = mentora_person($pdo, $userId);
+    if (!$person || $person['role'] !== 'applicant' || $person['status'] !== 'active' || !mentora_can_remove_from_team($person, $agentId, $myDepartment)) {
+        return [false, 'That person isn’t on your team.'];
+    }
+    $name = trim($person['first_name'] . ' ' . $person['last_name']);
+    $inDepartment = $myDepartment !== null && (int) $person['department_id'] === $myDepartment;
+    $joining = $myDepartment !== null && empty($person['department_id']) && (int) $person['planned_department_id'] === $myDepartment;
+    $supervised = (int) $person['agent_id'] === $agentId;
+    $department = $inDepartment || $joining ? ($person['department_name'] ?? null) : null;
+    if ($department === null && ($inDepartment || $joining)) {
+        $query = $pdo->prepare('SELECT name FROM departments WHERE id = ?');
+        $query->execute([$myDepartment]);
+        $department = (string) $query->fetchColumn();
+    }
+    $isIntern = $person['pathway'] === 'internship';
+    try {
+        $pdo->beginTransaction();
+        $pdo->prepare('UPDATE users SET department_id = IF(?, NULL, department_id), agent_id = IF(?, NULL, agent_id) WHERE id = ?')
+            ->execute([(int) $inDepartment, (int) $supervised, $userId]);
+        if ($joining || ($inDepartment && (int) $person['planned_department_id'] === $myDepartment)) {
+            $pdo->prepare('UPDATE applications SET planned_department_id = NULL WHERE user_id = ? AND planned_department_id = ?')
+                ->execute([$userId, $myDepartment]);
+        }
+        $from = $department !== null ? $department : 'your supervising agent’s team';
+        mentora_notify($pdo, $userId, 'You were removed from ' . $from,
+            'HR will assign your next team. Open your workspace to see where you are.',
+            'applicant/' . ($isIntern ? 'intern/team-agent.php' : 'employee/department.php'));
+        mentora_notify_roles($pdo, ['admin'], $name . ' was removed from ' . ($department ?? $me['name'] . '’s team'),
+            $me['name'] . ' removed them' . ($department !== null ? '' : ' as supervising agent') . '. They need a new team.',
+            'admin/user_edit.php?id=' . $userId, $agentId);
+        $pdo->commit();
+
+        return [true, $name . ' was removed from your team. HR was told so they can assign a new one.'];
+    } catch (Throwable $exception) {
+        $pdo->rollBack();
+        error_log('Mentora remove from team failed: ' . $exception->getMessage());
+
+        return [false, 'They couldn’t be removed. Please try again.'];
+    }
+}
+
 /* ---------- People ---------- */
 
 /** A workspace person (intern / employee applicant account) with their application details. */

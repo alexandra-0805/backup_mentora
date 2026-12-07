@@ -54,6 +54,9 @@ if (mentora_is_post()) {
             ?? match (true) {
                 !isset($staffRoleLabels[$role]) => 'Please choose Agent or HR administrator.',
                 !$validDepartment => 'Please choose a department from the list.',
+                // One agent per department.
+                $role === 'agent' && $departmentId !== null && ($leader = mentora_department_agent($pdo, $departmentId)) !== null
+                    => $leader['name'] . ' is already that department’s agent. Each department has one agent: leave it empty or change it in Departments.',
                 mentora_find_account_by_email($pdo, $email) !== null => 'Another account already uses that email. Each email can only have one Mentora account.',
                 default => null,
             };
