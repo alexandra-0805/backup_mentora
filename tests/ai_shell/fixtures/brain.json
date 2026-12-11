@@ -1,0 +1,31 @@
+{
+    "_about": "Made-up test data for the Mentora Brain shell tests (tests/ai_shell). Not real people or decisions.",
+    "departments": [
+        {"name": "Web Development", "required_skills": "HTML, CSS, JavaScript, PHP, WordPress, Git"},
+        {"name": "Bookkeeping & Tax", "required_skills": "Bookkeeping, QuickBooks, Xero, Payroll, Invoicing, Microsoft Excel"},
+        {"name": "Digital Marketing", "required_skills": "SEO, Social media management, Copywriting, Canva, Facebook ads, Email marketing"},
+        {"name": "Health Admin Support", "required_skills": "Client intake, Medical records, Data privacy, Calendar management, Customer service"}
+    ],
+    "placements": [
+        {"department": "Web Development", "text": "Front-end developer: React, Tailwind, Figma handoff, landing pages"},
+        {"department": "Bookkeeping & Tax", "text": "Accounting graduate, bank reconciliation, BIR forms, accounts payable"},
+        {"department": "Digital Marketing", "text": "Content creator for Instagram and TikTok, ad copy, newsletter campaigns"}
+    ],
+    "decisions": [
+        {"label": "approved", "candidate": {"role": "Bookkeeping VA", "role_department": "Bookkeeping & Tax", "education": "bachelor", "experience_years": 3, "mode": "form", "skills_text": "Bookkeeping in QuickBooks and Xero for small businesses, monthly payroll, invoicing and bank reconciliation, Excel pivot tables and financial statements for clients."}},
+        {"label": "approved", "candidate": {"role": "Web developer", "role_department": "Web Development", "education": "bachelor", "experience_years": 4, "mode": "resume", "has_resume": true, "skills_text": "Builds WordPress and PHP sites with HTML, CSS and JavaScript, uses Git and GitHub daily, responsive design, maintains client sites and fixes bugs quickly."}},
+        {"label": "approved", "candidate": {"role": "Social media manager", "role_department": "Digital Marketing", "education": "bachelor", "experience_years": 2, "mode": "form", "skills_text": "Social media management for three brands, Canva graphics, copywriting for Facebook ads, SEO keyword research and Mailchimp email marketing campaigns with reports."}},
+        {"label": "approved", "candidate": {"role": "Medical VA", "role_department": "Health Admin Support", "education": "bachelor", "experience_years": 5, "mode": "resume", "has_resume": true, "skills_text": "Client intake and medical records for a therapy clinic, HIPAA data privacy, calendar management in Google Calendar and Calendly, customer service by phone and chat."}},
+        {"label": "approved", "candidate": {"role": "Executive assistant", "role_department": "", "education": "postgraduate", "experience_years": 6, "mode": "form", "skills_text": "Email management, calendar management, project management in Asana and Notion, Google Workspace, research and customer service for a busy founder over six years."}},
+        {"label": "approved", "candidate": {"role": "Payroll specialist", "role_department": "Bookkeeping & Tax", "education": "college_undergrad", "experience_years": 3, "mode": "portfolio", "portfolio_url": "https://example.com/portfolio", "skills_text": "Payroll for 40 staff, invoicing, accounts receivable, QuickBooks Online and Excel reports reviewed every month by the owner and the accountant."}},
+        {"label": "rejected", "candidate": {"role": "", "role_department": "", "education": "", "experience_years": 0, "mode": "form", "skills_text": "hardworking"}},
+        {"label": "rejected", "candidate": {"role": "Any", "role_department": "", "education": "high_school", "experience_years": 0, "mode": "form", "skills_text": "fast learner, willing to learn"}},
+        {"label": "rejected", "candidate": {"role": "", "role_department": "", "education": "", "experience_years": 0, "mode": "resume", "has_resume": true, "skills_text": ""}},
+        {"label": "rejected", "candidate": {"role": "VA", "role_department": "", "education": "high_school", "experience_years": 0, "mode": "form", "skills_text": "can use computer"}},
+        {"label": "rejected", "candidate": {"role": "", "role_department": "", "education": "", "experience_years": 1, "mode": "portfolio", "portfolio_url": "https://example.com/x", "skills_text": "see link"}}
+    ],
+    "candidates": {
+        "101": {"role": "Bookkeeper", "role_department": "Bookkeeping & Tax", "education": "bachelor", "experience_years": 4, "mode": "form", "skills_text": "QuickBooks and Xero bookkeeping, payroll and invoicing for small businesses, Excel reconciliations and monthly financial reports for owners."},
+        "102": {"role": "", "role_department": "", "education": "", "experience_years": 0, "mode": "form", "skills_text": "willing to learn"}
+    }
+}

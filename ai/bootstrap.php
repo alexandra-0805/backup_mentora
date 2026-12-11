@@ -13,3 +13,4 @@ require_once __DIR__ . '/skills.php';
 require_once __DIR__ . '/resume_review.php';
 require_once __DIR__ . '/intern_assessment.php';
 require_once __DIR__ . '/agent_report_summary.php';
+require_once __DIR__ . '/brain/brain.php'; // Mentora's own trained model (ai/brain/README.md)

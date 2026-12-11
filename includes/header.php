@@ -18,8 +18,8 @@ $themeFollowsDevice = $themeFollowsDevice ?? true;
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
     <link rel="icon" type="image/png" href="<?= $root ?>assets/images/mentora-logo.png?v=1">
-    <link rel="stylesheet" href="<?= $root ?>assets/css/style.css?v=52">
-    <link rel="stylesheet" href="<?= $root ?>assets/css/theme.css?v=14">
+    <link rel="stylesheet" href="<?= $root ?>assets/css/style.css?v=56">
+    <link rel="stylesheet" href="<?= $root ?>assets/css/theme.css?v=16">
     <link rel="stylesheet" href="<?= $root ?>assets/css/dialog.css?v=2">
     <?php foreach ($pageStyles ?? [] as $pageStyle): // extra stylesheets for one page only, e.g. feedback.php ?>
     <link rel="stylesheet" href="<?= $root . htmlspecialchars($pageStyle, ENT_QUOTES, 'UTF-8') ?>">

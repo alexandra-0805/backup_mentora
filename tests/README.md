@@ -3,7 +3,12 @@
 This folder holds Mentora's automated tests. End-to-end (e2e) tests open Mentora in a real browser and use
 it the way a person would. They use a tool called Playwright.
 
-**Status:** 46 tests: 20 for signing in and 26 for the API. No other part of Mentora is tested yet.
+**Status:** 70 tests: 20 for signing in, 34 for the API, 7 for the Mentora Brain page (`specs/admin/brain.spec.js`)
+and 9 for the home page chatbot (`specs/home/chat.spec.js`).
+
+**Mentora Brain shell:** `ai_shell/` holds 39 separate tests for the AI shell (`ai/shell.php`), one folder per
+stage. They run without a browser or database: `E:\xampp_db\php\php.exe tests\ai_shell\validate.php`.
+See `ai/brain/README.md`.
 
 ```
 tests/
@@ -23,7 +28,7 @@ tests/
         ├── auth/
         │   └── signin.spec.js the 20 sign-in tests
         ├── api/
-        │   └── api.spec.js    the 26 API tests
+        │   └── api.spec.js    the 31 API tests
         ├── account/           empty
         ├── admin/             empty
         ├── agent/             empty
@@ -98,7 +103,9 @@ $env:E2E_BASE_URL = 'http://127.0.0.1:8000'
 npm test
 ```
 
-All 46 tests should pass in about two minutes. If one fails, its screenshot is in `test-results/`.
+All 51 tests should pass in about five minutes. Two Mentora Brain tests are skipped until the test site's brain
+is trained. To include them, run this once in `E:\mentora_test_site` with `$env:MENTORA_DB_NAME = 'mentora_test'`
+set: `E:\xampp_db\php\php.exe ai\shell.php -c "train department"`. If one fails, its screenshot is in `test-results/`.
 
 | To do this | Use |
 |---|---|
@@ -135,11 +142,12 @@ The password is in `fixtures/seed.sql`. Never use it for a real account.
 | Sign-in refused (wrong password, unknown user, waiting, turned off, too many tries, empty form) | 6 |
 | Signing out | 1 |
 | Not signed in (admin and agent pages blocked; applicant profiles show only a preview) | 4 |
-| API: not signed in | 6 |
+| API: not signed in | 7 |
 | API: who may use what | 4 |
 | API: your own account | 4 |
 | API: notifications | 5 |
 | API: departments and summary | 2 |
+| API: Mentora Brain (status, predictions, explanations, wrong questions refused) | 4 |
 | API: safety (no changes allowed, other websites can’t read it) | 5 |
 
 Visitors can open most applicant pages without signing in. This is on purpose

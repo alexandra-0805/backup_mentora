@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 const { WORKING_ACCOUNTS } = require('../../helpers/accounts');
 const { signIn, onPage } = require('../../helpers/sign_in');
 
-const PRIVATE_PAGES = ['me', 'notifications', 'departments', 'summary'];
+const PRIVATE_PAGES = ['me', 'notifications', 'departments', 'summary', 'brain'];
 const api = (name) => `/api/v1/${name}.php`;
 
 /** Sign in, then ask the API with the same browser's session: ask('me') -> { status, body, text, headers }. */
@@ -48,15 +48,15 @@ test.describe('without signing in', () => {
 
 test.describe('who may use what', () => {
     const rules = [
-        { username: 'test.admin', departments: 200, summary: 200 },
-        { username: 'test.agent', departments: 200, summary: 403 },
-        { username: 'test.intern', departments: 403, summary: 403 },
-        { username: 'test.employee', departments: 403, summary: 403 },
+        { username: 'test.admin', departments: 200, summary: 200, brain: 200 },
+        { username: 'test.agent', departments: 200, summary: 403, brain: 403 },
+        { username: 'test.intern', departments: 403, summary: 403, brain: 403 },
+        { username: 'test.employee', departments: 403, summary: 403, brain: 403 },
     ];
-    for (const { username, departments, summary } of rules) {
+    for (const { username, departments, summary, brain } of rules) {
         test(username, async ({ page }) => {
             const ask = await signedIn(page, username);
-            const allowed = { me: 200, notifications: 200, departments, summary };
+            const allowed = { me: 200, notifications: 200, departments, summary, brain };
             for (const [name, status] of Object.entries(allowed)) {
                 const result = await ask(name);
                 if (status === 403) {
@@ -181,6 +181,111 @@ test('summary gives numbers only, no names or emails', async ({ page }) => {
     expect(body.data.people.admins.active).toBeGreaterThanOrEqual(1);
     expect(body.data.people.employee_vas.disabled).toBeGreaterThanOrEqual(1);
     expect(text).not.toMatch(/@|Ivy|Ada|Eli/);
+});
+
+test.describe('brain', () => {
+    const brain = (ask, query) => ask('brain', '?' + new URLSearchParams(query).toString());
+
+    /** The user id of a test account, read with its own sign-in in a separate browser session. */
+    async function idOf(browser, username) {
+        const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+        const ask = await signedIn(await context.newPage(), username);
+        const id = (await ask('me')).body.data.id;
+        await context.close();
+        return id;
+    }
+
+    /** A prediction answer, or the "train it first" answer when the test site's brain isn't trained. */
+    function expectPrediction(result, task) {
+        if (result.status === 409) {
+            expectError(result, 409, 'not_trained');
+            return null;
+        }
+        expect(result.status).toBe(200);
+        expect(result.body.data).toMatchObject({ task, advice_only: true, model: { examples: expect.any(Number) } });
+        const predictions = result.body.data.predictions;
+        expect(predictions.length).toBeGreaterThan(0);
+        expect(predictions.length).toBeLessThanOrEqual(3);
+        for (const prediction of predictions) {
+            expect(Object.keys(prediction)).toEqual(['label', 'department_id', 'probability', 'percent']);
+            expect(prediction.probability).toBeGreaterThan(0);
+            expect(prediction.probability).toBeLessThan(1);
+        }
+        return result.body.data;
+    }
+
+    test('status lists each task and whether it is trained', async ({ page }) => {
+        const ask = await signedIn(page, 'test.admin');
+        const { body } = await ask('brain');
+        expect(body.data).toMatchObject({ engine: 'Mentora Brain', algorithm: 'multinomial naive bayes' });
+        expect(body.data.tasks.map((task) => task.task)).toEqual(['department', 'screening', 'chat']);
+        for (const task of body.data.tasks) {
+            expect(Object.keys(task)).toEqual(['task', 'description', 'trained', 'trained_at', 'examples', 'labels', 'accuracy', 'baseline', 'not_ready']);
+        }
+    });
+
+    test('predicts a department from text, and explains it when asked', async ({ page }) => {
+        const ask = await signedIn(page, 'test.admin');
+        const data = expectPrediction(await brain(ask, { task: 'department', text: 'QuickBooks bookkeeping, payroll and invoices', explain: '1' }), 'department');
+        test.skip(data === null, 'The test site’s brain isn’t trained: php ai/shell.php -c "train department" there.');
+        expect(data.input).toBe('text');
+        expect(data.predictions[0].label).toBe('Universal Tax Professionals');
+        expect(data.predictions[0].department_id).toEqual(expect.any(Number));
+        expect(data.because.map((reason) => reason.feature)).toContain('skill:QuickBooks');
+    });
+
+    test('predicts from an applicant’s application, without sending their personal details', async ({ page, browser }) => {
+        const employeeId = await idOf(browser, 'test.employee');
+        const ask = await signedIn(page, 'test.admin');
+        const result = await brain(ask, { task: 'department', applicant: String(employeeId) });
+        const data = expectPrediction(result, 'department');
+        test.skip(data === null, 'The test site’s brain isn’t trained.');
+        expect(data).toMatchObject({ input: 'applicant', applicant_id: employeeId });
+        expect(result.text).not.toMatch(/@|Eli|Employee/);
+    });
+
+    test('refuses wrong questions', async ({ page }) => {
+        const ask = await signedIn(page, 'test.admin');
+        const adminId = (await ask('me')).body.data.id;
+        expectError(await brain(ask, { task: 'mind-reading' }), 400, 'bad_task');
+        expectError(await brain(ask, { task: 'department' }), 400, 'bad_input');
+        expectError(await brain(ask, { task: 'department', text: 'html', applicant: '4' }), 400, 'bad_input');
+        expectError(await brain(ask, { task: 'screening', text: 'a great applicant' }), 400, 'bad_input');
+        expectError(await brain(ask, { task: 'department', text: 'x'.repeat(1001) }), 400, 'bad_text');
+        expectError(await brain(ask, { task: 'department', text: '   ' }), 400, 'bad_text');
+        expectError(await brain(ask, { task: 'department', applicant: 'abc' }), 400, 'bad_applicant');
+        expectError(await brain(ask, { task: 'department', applicant: '999999' }), 404, 'no_application');
+        // Staff accounts aren't applicants, so the brain can't be asked about them.
+        expectError(await brain(ask, { task: 'department', applicant: String(adminId) }), 404, 'no_application');
+    });
+});
+
+test.describe('chat (public)', () => {
+    const chat = (request, q) => answer(request.get(api('chat') + '?' + new URLSearchParams({ q }).toString()));
+
+    test('answers a visitor without signing in', async ({ request }) => {
+        const result = await chat(request, 'How does it work as a VA trainee?');
+        expect(result.status).toBe(200);
+        expect(Object.keys(result.body.data)).toEqual(['topic', 'title', 'answer', 'link', 'confidence', 'suggestions']);
+        expect(result.body.data.topic).toBe('va_journey');
+        expect(result.body.data.answer).toContain('Interview & offer');
+    });
+
+    test('says it doesn’t know instead of making things up', async ({ request }) => {
+        const offTopic = await chat(request, 'pizza recipe');
+        expect(offTopic.body.data.topic).toBeNull();
+        expect(offTopic.body.data.answer).toContain('hello@mentora.ph');
+        // The CEO isn't in the knowledge file yet: no name is invented.
+        const ceo = await chat(request, 'Who is the CEO?');
+        expect(ceo.body.data.topic).toBe('ceo');
+        expect(ceo.body.data.answer).toContain('I don\'t have that information yet');
+    });
+
+    test('refuses empty or very long questions, and changes', async ({ request }) => {
+        expectError(await answer(request.get(api('chat'))), 400, 'bad_question');
+        expectError(await chat(request, 'x'.repeat(301)), 400, 'bad_question');
+        expectError(await answer(request.post(api('chat') + '?q=hi')), 405, 'method_not_allowed');
+    });
 });
 
 test.describe('safety', () => {

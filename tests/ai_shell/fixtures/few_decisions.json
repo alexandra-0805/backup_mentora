@@ -1,0 +1,13 @@
+{
+    "_about": "Made-up test data: too few HR decisions for the screening task to train.",
+    "departments": [
+        {"name": "Web Development", "required_skills": "HTML, CSS, JavaScript"},
+        {"name": "Bookkeeping & Tax", "required_skills": "Bookkeeping, QuickBooks, Payroll"}
+    ],
+    "placements": [],
+    "decisions": [
+        {"label": "approved", "candidate": {"education": "bachelor", "experience_years": 3, "skills_text": "QuickBooks bookkeeping and payroll"}},
+        {"label": "rejected", "candidate": {"skills_text": "hardworking"}}
+    ],
+    "candidates": {}
+}

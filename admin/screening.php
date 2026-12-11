@@ -157,6 +157,7 @@ $lackingTotal = array_sum(array_map(static fn($d) => count($d['lacking']), $gaps
     </div>
     <div class="admin-actions">
         <a class="admin-btn" href="export.php?type=screening"><?= mentora_icon('download') ?>Export screening</a>
+        <a class="admin-btn" href="brain.php">Mentora Brain</a>
         <a class="admin-btn primary" href="department.php">Edit required skills</a>
     </div>
 </div>

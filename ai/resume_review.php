@@ -22,6 +22,7 @@ require_once __DIR__ . '/../includes/application_fields.php';
 require_once __DIR__ . '/engine.php';
 require_once __DIR__ . '/skills.php';
 require_once __DIR__ . '/text_extract.php';
+require_once __DIR__ . '/brain/brain.php';
 
 const MENTORA_SUITABLE_SCORE = 70;
 const MENTORA_UNSUITABLE_SCORE = 40;
@@ -56,6 +57,8 @@ function mentora_ai_review_application(PDO $pdo, int $userId, bool $notify = tru
     $candidate = mentora_ai_candidate($pdo, $person, $application);
     $result = mentora_ai_rules_review($pdo, $candidate);
     $result = mentora_ai_model_review($pdo, $candidate, $result) ?? $result;
+    // The trained Mentora Brain (ai/brain/) adds its opinion to the summary; it never changes the category.
+    $result = mentora_brain_annotate($pdo, $candidate, $result);
 
     $previous = $pdo->prepare('SELECT category FROM ai_reviews WHERE user_id = ? ORDER BY id DESC LIMIT 1');
     $previous->execute([$userId]);

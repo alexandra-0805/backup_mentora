@@ -215,16 +215,17 @@ require __DIR__ . '/includes/header.php';
                     <h2 id="support-chat-title">Support</h2>
                 </div>
             </div>
-            <button class="support-chat-close" type="button" aria-label="Close support information">×</button>
+            <div class="support-chat-actions">
+                <button class="support-chat-end" type="button" hidden>End chat</button>
+                <button class="support-chat-close" type="button" aria-label="Close support information">×</button>
+            </div>
         </div>
         <div class="support-chat-date">Today</div>
-        <div class="support-chat-answer" aria-live="polite">
-            <div class="support-message support-message-bot">Hi! I can help with Employee VA requirements, internship requirements, applications, training, mentors, and workspaces.</div>
-            <div class="support-message support-message-bot">Write a question below and I’ll share the relevant Mentora support information.</div>
-        </div>
+        <!-- The welcome, answers and goodbye are added by the script below. -->
+        <div class="support-chat-answer" aria-live="polite"></div>
         <form class="support-chat-form">
             <label class="sr-only" for="support-question">Ask a support question</label>
-            <input id="support-question" name="question" type="text" placeholder="Write a message" autocomplete="off" required>
+            <input id="support-question" name="question" type="text" placeholder="Write a message" autocomplete="off" maxlength="300" required>
             <button type="submit" aria-label="Send support question">↗</button>
         </form>
     </aside>
@@ -294,48 +295,208 @@ require __DIR__ . '/includes/header.php';
         const appendMessage = (message, type) => {
             answer.insertAdjacentHTML('beforeend', `<div class="support-message support-message-${type}">${message}</div>`);
             answer.scrollTop = answer.scrollHeight;
+            return answer.lastElementChild;
         };
-        const renderResponse = (topic, question = '') => {
-            if (question) {
-                appendMessage(escapeHtml(question), 'user');
+        // Offline fallback (the Mentora Brain couldn't be reached): the built-in topics above.
+        const localAnswer = (question) => {
+            const response = supportResponses.find(({ keywords }) =>
+                keywords.some((keyword) => question.toLowerCase().includes(keyword))
+            );
+            if (response) {
+                appendMessage(topics[response.topic].text.replace(/hello@mentora\.ph/g, '<a href="mailto:hello@mentora.ph">hello@mentora.ph</a>'), 'bot');
+            } else {
+                appendMessage('Sorry, I’m having trouble answering right now. I can help with Employee VA requirements, internships, applications, training, mentors and workspaces, or you can email the team at <a href="mailto:hello@mentora.ph">hello@mentora.ph</a>.', 'bot');
             }
-            appendMessage(`<strong>${topic.title}</strong><br>${topic.text}`, 'bot');
         };
-        const unknownResponse = (question) => {
+        const linkEmail = (html) => html.replace(/hello@mentora\.ph/g, '<a href="mailto:hello@mentora.ph">hello@mentora.ph</a>');
+        // One chat message of the Mentora Brain's answer: lines of text, "1. " numbered and "- " bulleted lists.
+        // Every text is escaped.
+        const formatMessage = (text) => {
+            let html = '';
+            let list = null;
+            text.split('\n').forEach((line) => {
+                const item = line.match(/^(\d+\.|-)\s+(.*)$/);
+                const type = item ? (item[1] === '-' ? 'ul' : 'ol') : null;
+                if (list && type !== list) {
+                    html += `</${list}>`;
+                    list = null;
+                }
+                if (item) {
+                    if (!list) {
+                        html += `<${type} class="support-list">`;
+                        list = type;
+                    }
+                    html += `<li>${escapeHtml(item[2])}</li>`;
+                } else if (line.trim() !== '') {
+                    html += (html !== '' && !/<\/[ou]l>$/.test(html) ? '<br>' : '') + escapeHtml(line.trim());
+                }
+            });
+            return linkEmail(list ? html + `</${list}>` : html);
+        };
+        // Like a person typing: each message shows after a short pause that grows with its length (about 0.4–1.4 s).
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const typingPause = (text) => reducedMotion ? 0 : Math.min(1400, 400 + (text || '').length * 3);
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const showTyping = () => appendMessage('<span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="sr-only">Mentora is typing…</span>', 'bot support-message-typing');
+        const endButton = document.querySelector('.support-chat-end');
+        const sendButton = chatForm.querySelector('button[type="submit"]');
+        const showSuggestions = (suggestions) => {
+            answer.insertAdjacentHTML('beforeend', `<div class="support-suggestions">${suggestions
+                .map((suggestion) => `<button type="button" class="support-suggestion">${escapeHtml(suggestion)}</button>`).join('')}</div>`);
+            answer.scrollTop = answer.scrollHeight;
+        };
+        // Bot messages one at a time, each after the typing dots. The first waits only for what's left of its pause
+        // (the time since `since` already counts). The last message can carry a link to a page of this site.
+        const say = async (messages, link = null, since = Date.now(), typing = null) => {
+            for (let i = 0; i < messages.length; i += 1) {
+                typing = typing || showTyping();
+                await wait(Math.max(0, typingPause(messages[i]) - (i === 0 ? Date.now() - since : 0)));
+                typing.remove();
+                typing = null;
+                let html = formatMessage(messages[i]);
+                if (i === messages.length - 1 && link && /^[a-z0-9_\-\/.#]+$/i.test(link.href)) {
+                    html += `<a class="support-message-link" href="${escapeHtml(link.href)}">${escapeHtml(link.label)} →</a>`;
+                }
+                appendMessage(html, 'bot');
+            }
+            if (typing) {
+                typing.remove();
+            }
+        };
+
+        // Opening: a welcome in the visitor's time of day, played the first time the chat opens (and on a new chat).
+        const welcome = async () => {
+            const hour = new Date().getHours();
+            const greeting = hour < 12 ? 'Good morning' : (hour < 18 ? 'Good afternoon' : 'Good evening');
+            await say([
+                `${greeting}! Welcome to Mentora PH.`,
+                'I’m Mentora’s virtual assistant. I can help you with applying, the Employee VA and internship pathways, training, and how things work at Mentora.',
+                'What would you like to know?'
+            ]);
+            showSuggestions(['What is Mentora?', 'How does it work as a VA trainee?', 'How do I apply?', 'Internship requirements']);
+        };
+
+        // Closing: the chat ends (after "End chat", or when the visitor says goodbye) with a way to start a new one.
+        let started = false;
+        let ended = false;
+        const setEnded = (isEnded) => {
+            ended = isEnded;
+            endButton.hidden = isEnded;
+            questionInput.disabled = isEnded;
+            sendButton.disabled = isEnded;
+            questionInput.placeholder = isEnded ? 'This chat has ended' : 'Write a message';
+        };
+        const showChatEnded = () => {
+            answer.insertAdjacentHTML('beforeend', '<div class="support-chat-divider" role="status">Chat ended</div>'
+                + '<div class="support-suggestions support-restart-row"><button type="button" class="support-suggestion support-restart">Start a new chat</button></div>');
+            answer.scrollTop = answer.scrollHeight;
+        };
+
+        // The Mentora Brain's answer (api/v1/chat.php), one short message at a time.
+        const reply = async (question) => {
+            const since = Date.now();
+            const typing = showTyping();
+            let data = null;
+            try {
+                const response = await fetch('api/v1/chat.php?q=' + encodeURIComponent(question), { headers: { Accept: 'application/json' } });
+                const body = await response.json();
+                data = body.ok ? body.data : null;
+            } catch (error) {
+                data = null;
+            }
+            if (!data) {
+                await wait(Math.max(0, typingPause('') - (Date.now() - since)));
+                typing.remove();
+                localAnswer(question);
+                return;
+            }
+            await say(String(data.answer).split(/\n{2,}/).map((part) => part.trim()).filter(Boolean), data.link, since, typing);
+            if (data.suggestions && data.suggestions.length) {
+                showSuggestions(data.suggestions);
+            }
+            if (data.topic === 'goodbye') {
+                setEnded(true);
+                showChatEnded();
+            }
+        };
+
+        // Everything the bot says waits its turn, so a welcome, answers and the goodbye never mix.
+        let queue = Promise.resolve();
+        const later = (task) => {
+            queue = queue.then(task).catch(() => {});
+        };
+        const askBrain = (question) => {
+            if (ended) {
+                return;
+            }
             appendMessage(escapeHtml(question), 'user');
-            appendMessage('<strong>Let us help you directly</strong><br>I can answer questions about employee VA requirements, internships, applications, training, mentors, and workspaces. For other questions, email <a href="mailto:hello@mentora.ph">hello@mentora.ph</a>.', 'bot');
+            later(() => reply(question));
         };
+        const startChat = () => {
+            started = true;
+            answer.innerHTML = '';
+            setEnded(false);
+            later(welcome);
+        };
+        endButton.addEventListener('click', () => {
+            setEnded(true);
+            later(async () => {
+                await say([
+                    'Thanks for chatting with Mentora!',
+                    'If you have more questions later, just start a new chat or email hello@mentora.ph. Good luck!'
+                ]);
+                showChatEnded();
+                answer.querySelector('.support-restart')?.focus();
+            });
+        });
+        answer.addEventListener('click', (event) => {
+            if (event.target.closest('.support-restart')) {
+                startChat();
+                questionInput.focus();
+                return;
+            }
+            const suggestion = event.target.closest('.support-suggestion');
+            if (suggestion) {
+                askBrain(suggestion.textContent.trim());
+            }
+        });
 
         const setChatVisibility = (isOpen) => {
             chat.hidden = !isOpen;
             chatToggle.setAttribute('aria-expanded', String(isOpen));
             chatToggle.setAttribute('aria-label', isOpen ? 'Close Mentora support' : 'Open Mentora support');
             chatToggle.setAttribute('title', isOpen ? 'Close Mentora support' : 'Open Mentora support');
+            if (isOpen && !started) {
+                startChat();
+            }
+            // Ready to type on a computer; on phones the keyboard would cover the welcome, so it waits for a tap.
+            if (isOpen && !ended && window.matchMedia('(pointer: fine)').matches) {
+                questionInput.focus();
+            }
         };
 
         chatToggle.addEventListener('click', () => {
             setChatVisibility(chat.hidden);
         });
 
+        // × only hides the chat: the conversation is still there when it opens again.
         chatClose.addEventListener('click', () => {
             setChatVisibility(false);
             chatToggle.focus();
+        });
+        chat.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                setChatVisibility(false);
+                chatToggle.focus();
+            }
         });
 
         chatForm.addEventListener('submit', (event) => {
             event.preventDefault();
             const userQuestion = questionInput.value.trim();
-            const question = userQuestion.toLowerCase();
-            const response = supportResponses.find(({ keywords }) =>
-                keywords.some((keyword) => question.includes(keyword))
-            );
-
-            if (response) {
-                renderResponse(topics[response.topic], userQuestion);
-            } else {
-                unknownResponse(userQuestion);
+            if (userQuestion !== '') {
+                askBrain(userQuestion);
             }
-
             questionInput.value = '';
         });
 

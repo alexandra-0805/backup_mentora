@@ -1218,6 +1218,59 @@ body:not(.landing-page) .field input.is-valid {
     text-transform: uppercase;
 }
 
+.support-chat-actions {
+    align-items: center;
+    display: flex;
+    gap: 4px;
+}
+
+.support-chat-end {
+    background: rgba(255, 255, 255, .14);
+    border: 1px solid rgba(255, 255, 255, .4);
+    border-radius: 999px;
+    color: #fff;
+    cursor: pointer;
+    font: 700 10px/1 Arial, sans-serif;
+    padding: 6px 10px;
+}
+
+.support-chat-end:hover,
+.support-chat-end:focus-visible {
+    background: rgba(255, 255, 255, .26);
+}
+
+.support-chat-end[hidden] {
+    display: none;
+}
+
+.support-chat-divider {
+    align-items: center;
+    color: var(--muted);
+    display: flex;
+    font-size: 10px;
+    font-weight: 700;
+    gap: 10px;
+    margin-top: 4px;
+    text-transform: uppercase;
+}
+
+.support-chat-divider::before,
+.support-chat-divider::after {
+    border-top: 1px solid var(--line);
+    content: "";
+    flex: 1;
+}
+
+.support-suggestions.support-restart-row {
+    align-self: center;
+}
+
+.support-chat-form input:disabled,
+.support-chat-form button:disabled {
+    cursor: not-allowed;
+    opacity: .55;
+}
+
 .support-chat-close {
     background: transparent;
     border: 0;
@@ -1267,6 +1320,11 @@ body:not(.landing-page) .field input.is-valid {
     color: var(--ink);
 }
 
+/* Messages of one reply sit closer together, like a chat app. */
+.support-message-bot + .support-message-bot {
+    margin-top: -4px;
+}
+
 .support-message-user {
     align-self: flex-end;
     background: var(--pale);
@@ -1276,6 +1334,96 @@ body:not(.landing-page) .field input.is-valid {
 .support-chat-answer a {
     color: var(--teal);
     font-weight: 700;
+}
+
+/* Mentora Brain chatbot: questions to try, and the "thinking" bubble while it answers. */
+.support-suggestions {
+    align-self: flex-start;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-width: 95%;
+}
+
+.support-suggestion {
+    background: transparent;
+    border: 1px solid var(--teal);
+    border-radius: 999px;
+    color: var(--teal);
+    cursor: pointer;
+    font: inherit;
+    font-size: 10px;
+    padding: 5px 10px;
+}
+
+.support-suggestion:hover,
+.support-suggestion:focus-visible {
+    background: var(--pale);
+}
+
+.support-message-typing {
+    color: var(--muted, #6b7f7d);
+    padding-block: 12px;
+}
+
+.support-list {
+    margin: 4px 0 0;
+    padding-left: 18px;
+}
+
+.support-list:first-child {
+    margin-top: 0;
+}
+
+.support-list li + li {
+    margin-top: 2px;
+}
+
+.support-message-link {
+    display: inline-block;
+    font-weight: 700;
+    margin-top: 6px;
+}
+
+.typing-dots {
+    align-items: center;
+    display: inline-flex;
+    gap: 4px;
+}
+
+.typing-dots span {
+    animation: typing-dot 1.2s infinite ease-in-out;
+    background: currentColor;
+    border-radius: 50%;
+    height: 6px;
+    opacity: 0.35;
+    width: 6px;
+}
+
+.typing-dots span:nth-child(2) {
+    animation-delay: 0.15s;
+}
+
+.typing-dots span:nth-child(3) {
+    animation-delay: 0.3s;
+}
+
+@keyframes typing-dot {
+    0%, 60%, 100% {
+        opacity: 0.35;
+        transform: translateY(0);
+    }
+    30% {
+        opacity: 1;
+        transform: translateY(-3px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .typing-dots span {
+        animation: none;
+        opacity: 0.6;
+    }
 }
 
 .support-chat-form {

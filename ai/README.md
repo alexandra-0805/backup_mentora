@@ -15,8 +15,18 @@ ai/
 ├── agent_report_summary.php   summary of an agent's employability report for HR
 ├── config.local.example.php   settings template (provider, key, model name, address)
 ├── config.local.php           your real settings: a copy of the example, NOT committed to git
-└── models/                    local model files, if any (NOT committed to git)
+├── shell.php                  Mentora Brain shell: train and question Mentora's own model (command line only)
+├── brain/                     Mentora Brain, Mentora's own trained model (see brain/README.md)
+└── models/                    trained Mentora Brain models and taught examples (NOT committed to git)
 ```
+
+## Mentora Brain (Mentora's own model)
+
+Besides the rules engine and the optional outside model, Mentora has its own model that it **trains on its own
+data**: department skill lists, placements and HR's decisions. It runs in plain PHP, with no key or internet
+needed. Train it with `E:\xampp_db\php\php.exe ai\shell.php -c "train all"`. After that, each resume review adds
+its opinion to the summary. The brain gives advice only and never changes a category. Everything is described in
+[brain/README.md](brain/README.md).
 
 ## How it decides
 
