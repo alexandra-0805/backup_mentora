@@ -539,6 +539,7 @@ final class MentoraShell
                 if ($task['check']) {
                     $line .= ' · right ' . self::percent($task['check']['accuracy']) . ' on unseen examples (guessing: ' . self::percent($task['check']['baseline']) . ')';
                 }
+                $line .= ' · ' . $task['algorithm'];
             } else {
                 $line = $task['not_ready'] !== null ? 'not trained: ' . $task['not_ready'] : "not trained yet (run: train {$task['task']})";
             }
@@ -675,10 +676,28 @@ final class MentoraShell
             $text .= "$name: trained on {$model->examples} examples · " . count($model->labels) . ' labels · ' . count($model->vocabulary) . " features\n"
                 . "  cross-check ({$check['method']}): right {$check['correct']} of {$check['examples']} (" . self::percent($check['accuracy']) . ')'
                 . ' · always guessing the most common label: ' . self::percent($check['baseline']) . "\n"
+                . self::compared($model)
                 . '  saved ' . self::path(mentora_brain_model_file($name)) . "\n";
         }
 
         return [$status, $text];
+    }
+
+    /** "  kept: embedding network (right 59%, log loss 1.67) · naive bayes: right 56%, log loss 1.61" when both were tried. */
+    private static function compared(MentoraBrainModel $model): string
+    {
+        if (!$model->compared) {
+            return '  model: ' . $model->algorithm() . "\n";
+        }
+        $parts = [];
+        foreach ($model->compared as $method => $result) {
+            $parts[$method] = 'right ' . self::percent((float) $result['accuracy']) . ', log loss ' . number_format((float) $result['log_loss'], 2);
+        }
+        $kept = $model->algorithm();
+        $others = array_diff_key($parts, [$kept => true]);
+
+        return "  kept: $kept (" . ($parts[$kept] ?? '') . ')'
+            . implode('', array_map(static fn(string $method, string $result): string => " · $method: $result", array_keys($others), $others)) . "\n";
     }
 
     private function evaluate(array $args, ?string $input): array
@@ -695,9 +714,12 @@ final class MentoraShell
 
             return [1, ''];
         }
-        $check = mentora_brain_cross_check($task, $examples);
+        // Department and screening try both methods (as train does); the one train would keep is shown first.
+        [$bayes, $network] = mentora_brain_candidates($task, $examples);
+        $kept = mentora_brain_pick($bayes, $network);
+        $check = $kept->check;
         $text = "$task: right {$check['correct']} of {$check['examples']} (" . self::percent($check['accuracy']) . ") · {$check['method']}"
-            . ' · always guessing the most common label: ' . self::percent($check['baseline']) . "\n";
+            . ' · always guessing the most common label: ' . self::percent($check['baseline']) . "\n" . self::compared($kept);
         if ($check['mistakes']) {
             $text .= "  most common mistakes (actual → predicted):\n";
             foreach ($check['mistakes'] as $mistake => $count) {

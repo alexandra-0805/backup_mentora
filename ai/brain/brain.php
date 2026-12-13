@@ -55,6 +55,8 @@ function mentora_brain_status_report(?MentoraBrainSource $source): array
             'examples' => $model?->examples ?? 0,
             'labels' => $model ? array_map('strval', array_keys($model->labels)) : [],
             'check' => $model?->check,
+            'algorithm' => $model?->algorithm(),
+            'compared' => $model?->compared,
             'not_ready' => $notReady,
         ];
     }

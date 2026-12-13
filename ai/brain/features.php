@@ -134,6 +134,8 @@ function mentora_brain_feature_label(string $feature): string
         'mode' => 'applied by ' . $value,
         'role' => 'role in ' . $value,
         'has' => 'has ' . $value,
+        // Word pieces from the network's tokenizer: "▁bookkeep" starts a word, "ing" is inside one.
+        'sub' => str_starts_with($value, '▁') ? 'word starting “' . substr($value, strlen('▁')) . '…”' : 'word piece “…' . $value . '”',
         default => $feature,
     };
 }

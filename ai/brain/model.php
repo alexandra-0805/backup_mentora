@@ -20,7 +20,7 @@ declare(strict_types=1);
  */
 const MENTORA_BRAIN_ALPHA = ['chat' => 0.1];
 
-final class MentoraBrainModel
+class MentoraBrainModel
 {
     /** label => ['docs' => examples, 'total' => feature count, 'counts' => [feature => count]] */
     public array $labels = [];
@@ -32,9 +32,17 @@ final class MentoraBrainModel
     public ?array $check = null;
     /** Where the examples came from: source => count */
     public array $sources = [];
+    /** Cross-checks of the methods tried when it was trained (data.php): method => [accuracy, log_loss], or null. */
+    public ?array $compared = null;
 
     public function __construct(public string $task, public float $alpha = 1.0)
     {
+    }
+
+    /** The learning method, for people ("naive bayes" here; network.php is the other). */
+    public function algorithm(): string
+    {
+        return "naive bayes";
     }
 
     /** @param array<int, array{label: string, features: string[]}> $examples */
@@ -131,6 +139,7 @@ final class MentoraBrainModel
             'examples' => $this->examples,
             'sources' => $this->sources,
             'check' => $this->check,
+            'compared' => $this->compared,
             'labels' => $this->labels,
         ];
     }
@@ -146,6 +155,7 @@ final class MentoraBrainModel
         $model->trainedAt = (string) ($data['trained_at'] ?? '');
         $model->sources = (array) ($data['sources'] ?? []);
         $model->check = is_array($data['check'] ?? null) ? $data['check'] : null;
+        $model->compared = is_array($data['compared'] ?? null) ? $data['compared'] : null;
         foreach ($model->labels as $labelData) {
             foreach (array_keys($labelData['counts'] ?? []) as $feature) {
                 $model->vocabulary[(string) $feature] = true;
@@ -168,8 +178,17 @@ final class MentoraBrainModel
             return null;
         }
         $data = json_decode((string) file_get_contents($file), true);
+        if (!is_array($data)) {
+            return null;
+        }
+        // mentora-brain/2 is the embedding network (network.php); /1 is Naive Bayes.
+        if (($data['format'] ?? '') === 'mentora-brain/2') {
+            require_once __DIR__ . '/network.php';
 
-        return is_array($data) ? self::fromArray($data) : null;
+            return MentoraBrainNetwork::fromArray($data);
+        }
+
+        return self::fromArray($data);
     }
 }
 
@@ -188,18 +207,27 @@ function mentora_brain_percent(float $probability): string
 
 /**
  * How well a task can be learned from these examples: train on all but a slice, predict the slice,
- * repeat until every example was predicted once (leave-one-out up to 40 examples, 5 slices above).
- * Returns accuracy, the "always guess the most common label" baseline and the most common mistakes.
+ * repeat until every example was predicted once (leave-one-out up to 10 examples, 10 slices above: the
+ * embedding network is trained once per slice, so more slices would make training too slow).
+ * Returns accuracy, the "always guess the most common label" baseline, the most common mistakes, and the log
+ * loss: the average of -log(probability given to the right label). Lower is better; it punishes being sure and
+ * wrong, so it shows which method's percentages can be trusted.
+ * $trainer: how to train on a fold (default: Naive Bayes); data.php passes the embedding network's.
  */
-function mentora_brain_cross_check(string $task, array $examples): array
+/** Slices of a cross-check (leave-one-out below this many examples). */
+const MENTORA_BRAIN_FOLDS = 10;
+
+function mentora_brain_cross_check(string $task, array $examples, ?callable $trainer = null): array
 {
+    $trainer ??= static fn(string $task, array $examples): MentoraBrainModel => MentoraBrainModel::train($task, $examples);
     $count = count($examples);
     // A fixed shuffle (by position hash), so the same data always gives the same result.
     $order = range(0, $count - 1);
     usort($order, static fn(int $a, int $b): int => crc32('m' . $a) <=> crc32('m' . $b));
-    $folds = $count <= 40 ? $count : 5;
+    $folds = min($count, MENTORA_BRAIN_FOLDS);
 
     $correct = 0;
+    $loss = 0.0;
     $mistakes = [];
     for ($fold = 0; $fold < $folds; $fold++) {
         $train = [];
@@ -211,9 +239,11 @@ function mentora_brain_cross_check(string $task, array $examples): array
                 $train[] = $examples[$index];
             }
         }
-        $model = MentoraBrainModel::train($task, $train);
+        $model = $trainer($task, $train);
         foreach ($test as $example) {
-            $guess = (string) (array_key_first($model->predict($example['features'])) ?? '');
+            $probabilities = $model->predict($example['features']);
+            $loss -= log(max(1e-6, (float) ($probabilities[$example['label']] ?? 0.0)));
+            $guess = (string) (array_key_first($probabilities) ?? '');
             if ($guess === $example['label']) {
                 $correct++;
             } else {
@@ -231,6 +261,7 @@ function mentora_brain_cross_check(string $task, array $examples): array
         'correct' => $correct,
         'accuracy' => $count ? $correct / $count : 0.0,
         'baseline' => $count ? max($perLabel) / $count : 0.0,
+        'log_loss' => $count ? round($loss / $count, 4) : 0.0,
         'mistakes' => array_slice($mistakes, 0, 5, true),
     ];
 }

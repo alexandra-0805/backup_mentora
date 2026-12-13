@@ -26,13 +26,17 @@ if (mentora_is_post()) {
     $action = (string) ($_POST['action'] ?? '');
 
     if ($action === 'train') {
+        // The embedding network (ai/brain/network.php) trains for several seconds per task: allow time for it
+        // where the host lets a page change its time limit.
+        @set_time_limit(120);
         $lines = [];
         $trained = 0;
         foreach (array_keys(MENTORA_BRAIN_TASKS) as $task) {
             [$model, $problem] = mentora_brain_train($source, $task);
             if ($model) {
                 $trained++;
-                $lines[] = ucfirst($task) . ': trained on ' . $model->examples . ' examples, right ' . mentora_brain_percent($model->check['accuracy']) . ' of the time.';
+                $lines[] = ucfirst($task) . ': trained on ' . $model->examples . ' examples (' . $model->algorithm() . '), right '
+                    . mentora_brain_percent($model->check['accuracy']) . ' of the time.';
             } else {
                 $lines[] = ucfirst($task) . ': not trained, ' . $problem;
             }
@@ -340,7 +344,14 @@ uksort($questionGroups, 'strcasecmp');
         <p class="panel-subtitle"><?= mentora_h(MENTORA_BRAIN_TASKS[$task]) ?>.</p>
         <?php if ($row['trained']): ?>
             <div class="list-row"><span>Last trained</span><b><?= mentora_h((string) $row['trained_at']) ?></b></div>
-            <div class="list-row"><span>Learned from</span><b><?= (int) $row['examples'] ?> examples · <?= count($row['labels']) ?> <?= $task === 'screening' ? 'outcomes' : 'departments' ?></b></div>
+            <div class="list-row"><span>Learned from</span><b><?= (int) $row['examples'] ?> examples · <?= count($row['labels']) ?> <?= $task === 'screening' ? 'outcomes' : ($task === 'chat' ? 'topics' : 'departments') ?></b></div>
+            <?php // Which method this task kept, and how the other one did on the same cross-check (ai/brain/network.php). ?>
+            <div class="list-row"><span>Method</span><b><?= mentora_h(ucfirst((string) $row['algorithm'])) ?><?php
+                foreach ((array) $row['compared'] as $method => $result) {
+                    if ($method !== $row['algorithm']) {
+                        echo mentora_h(' · ' . $method . ' was right ' . mentora_brain_percent((float) $result['accuracy']));
+                    }
+                } ?></b></div>
             <?php if ($check): ?>
                 <p class="panel-subtitle">How often it was right on examples it didn’t train on (<?= (int) $check['correct'] ?> of <?= (int) $check['examples'] ?>), compared with always guessing the most common answer</p>
                 <div class="bar-row"><span>Brain</span><span class="bar"><i style="width: <?= round((float) $check['accuracy'] * 100, 1) ?>%"></i></span><span><?= mentora_brain_percent((float) $check['accuracy']) ?></span></div>

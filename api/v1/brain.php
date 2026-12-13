@@ -29,11 +29,15 @@ $task = $_GET['task'] ?? null;
 if ($task === null) {
     mentora_api_data([
         'engine' => 'Mentora Brain',
-        'algorithm' => 'multinomial naive bayes',
+        // Per task now: each task keeps whichever method was right more often (tasks[].algorithm).
+        'algorithm' => 'naive bayes or embedding network, per task',
         'tasks' => array_map(static fn(array $row): array => [
             'task' => $row['task'],
             'description' => $row['description'],
             'trained' => $row['trained'],
+            'algorithm' => $row['algorithm'],
+            // Cross-check of each method tried at training: {"naive bayes": {"accuracy", "log_loss"}, "embedding network": {...}}
+            'compared' => $row['compared'],
             'trained_at' => $row['trained_at'],
             'examples' => $row['examples'],
             'labels' => $row['labels'],
@@ -103,6 +107,7 @@ $answer = [
     ], array_map('strval', array_keys(array_slice($guess, 0, 3, true))), array_values(array_slice($guess, 0, 3, true))),
     'model' => [
         'trained_at' => $model->trainedAt,
+        'algorithm' => $model->algorithm(),
         'examples' => $model->examples,
         'accuracy' => $model->check ? round((float) $model->check['accuracy'], 3) : null,
     ],

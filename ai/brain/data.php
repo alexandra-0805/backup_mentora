@@ -18,7 +18,14 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/features.php';
 require_once __DIR__ . '/model.php';
+require_once __DIR__ . '/network.php';
 require_once __DIR__ . '/chat.php'; // the chat task's examples (it requires this file back; require_once handles that)
+
+/**
+ * Tasks that also try the embedding network (network.php); the better of it and Naive Bayes is kept. The chat
+ * stays Naive Bayes: its answer / "Did you mean…?" thresholds (chat.php) are tuned to Naive Bayes percentages.
+ */
+const MENTORA_BRAIN_NETWORK_TASKS = ['department', 'screening'];
 
 const MENTORA_BRAIN_TASKS = [
     'department' => 'Which department an applicant fits, from their skills and role',
@@ -325,6 +332,50 @@ function mentora_brain_not_ready(string $task, array $examples): string
     return '';
 }
 
+/**
+ * Both methods trained and cross-checked on the same examples: [naive bayes model, network model or null].
+ * Each model's ->check holds its cross-check. The network's epochs and word pieces are chosen once on all
+ * examples and reused in every cross-check fold (training them again per fold would take far longer).
+ */
+function mentora_brain_candidates(string $task, array $examples): array
+{
+    $bayes = MentoraBrainModel::train($task, $examples);
+    $bayes->check = mentora_brain_cross_check($task, $examples);
+    if (!in_array($task, MENTORA_BRAIN_NETWORK_TASKS, true)) {
+        return [$bayes, null];
+    }
+    $network = MentoraBrainNetwork::train($task, $examples);
+    $epochs = (int) $network->training['epochs'];
+    $tokenizer = $network->tokenizer;
+    $network->check = mentora_brain_cross_check(
+        $task,
+        $examples,
+        static fn(string $task, array $fold): MentoraBrainModel => MentoraBrainNetwork::train($task, $fold, $epochs, $tokenizer)
+    );
+
+    return [$bayes, $network];
+}
+
+/**
+ * The model to keep: the one right more often on examples it didn't see; on a tie, the one with the lower log
+ * loss (its percentages are more trustworthy). Both results are recorded in ->compared.
+ */
+function mentora_brain_pick(MentoraBrainModel $bayes, ?MentoraBrainModel $network): MentoraBrainModel
+{
+    if ($network === null) {
+        return $bayes;
+    }
+    [$a, $b] = [$bayes->check, $network->check];
+    $better = $b['correct'] > $a['correct'] || ($b['correct'] === $a['correct'] && $b['log_loss'] < $a['log_loss']);
+    $kept = $better ? $network : $bayes;
+    $kept->compared = [];
+    foreach ([$bayes, $network] as $model) {
+        $kept->compared[$model->algorithm()] = ['accuracy' => round((float) $model->check['accuracy'], 4), 'log_loss' => $model->check['log_loss']];
+    }
+
+    return $kept;
+}
+
 /** Train a task from its source, check it, and save it. Returns [model or null, message]. */
 function mentora_brain_train(MentoraBrainSource $source, string $task): array
 {
@@ -333,8 +384,7 @@ function mentora_brain_train(MentoraBrainSource $source, string $task): array
     if ($problem !== '') {
         return [null, $problem];
     }
-    $model = MentoraBrainModel::train($task, $examples);
-    $model->check = mentora_brain_cross_check($task, $examples);
+    $model = mentora_brain_pick(...mentora_brain_candidates($task, $examples));
     if (!$model->save(mentora_brain_model_file($task))) {
         return [null, 'could not write ' . mentora_brain_model_file($task) . '.'];
     }

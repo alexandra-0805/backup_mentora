@@ -123,15 +123,41 @@ everything they left behind. After that, press **Train now** again so the model 
    becomes `skill:QuickBooks skill:QuickBooks keep books quickbooks`. Skills found with the skill dictionary
    (`ai/skills.php`) count twice. Plain words let it learn terms the dictionary doesn't know (for example
    "Shopify" after you teach it).
-2. **Model** (`model.php`). This is a multinomial **Naive Bayes** classifier. Training counts how often each
-   feature appears with each label. Predicting adds up the log-probabilities of an application's features for
-   each label (with +1 smoothing) and turns them into percentages. It is small and fast, and it can explain
-   itself: `explain` lists the features that pulled hardest toward the answer.
-3. **Cross-check**. Every `train` and `eval` tests the model on examples it did **not** train on:
-   leave-one-out up to 40 examples, 5 slices above that. The result is compared with always guessing the most
-   common label, so you can see whether it really learned something.
-4. **Saved model**. Models are saved to `ai/models/<task>.brain.json`, and taught examples to
-   `ai/models/taught.jsonl`. Both are kept out of git and blocked from the web.
+2. **Two models, the better one kept.** `department` and `screening` train both of these and keep the one that
+   is right more often on examples it didn't see (on a tie, the one with the lower log loss). `train` and
+   `eval` print both results; the HR page shows the kept method and the other one's score.
+   - **Naive Bayes** (`model.php`). Training counts how often each feature appears with each label.
+     Predicting adds up the log-probabilities of an application's features for each label (with +1
+     smoothing) and turns them into percentages. Small, fast, and sure of itself, sometimes too sure.
+   - **Embedding network** (`network.php`, `tokenizer.php`), built after Sebastian Raschka's
+     [*Build a Large Language Model (From Scratch)*](https://github.com/rasbt/LLMs-from-scratch), in plain PHP:
+     - *Tokenizer (ch. 2):* a byte-pair encoding (BPE) tokenizer learns word pieces from Mentora's own text
+       (training lessons, chatbot answers, skill dictionary, the training examples): `marketing` → `▁market ing`.
+       Pieces of 4+ letters are read next to whole words, so related words share something. Shorter pieces
+       are left out: they're in almost every word and only add noise.
+     - *Embeddings and output head (ch. 4–6):* each token has a vector of 16 learned numbers; the vectors are
+       averaged and a linear output head with softmax gives each label a probability, like the book's
+       classification head. The book's transformer blocks (attention, ch. 3–4) are left out on purpose: with
+       tens of examples instead of millions they would only memorise.
+     - *Training (ch. 5, appendix D):* cross-entropy loss, mini-batches of 8, AdamW with weight decay 0.3,
+       learning-rate warmup then cosine decay, gradient clipping, 20 epochs. From 100 examples a validation
+       split (a fifth held back) chooses the number of epochs instead.
+     - Because nothing nonlinear sits between the averaged vectors and the head, `explain` splits each answer
+       exactly into what every skill, word and word piece added.
+   - The chat task stays Naive Bayes: its answer and "Did you mean…?" thresholds are tuned to its percentages.
+3. **Cross-check**. Every `train` and `eval` tests each model on examples it did **not** train on: leave-one-out
+   up to 10 examples, 10 slices above that (the network trains once per slice, so more would be too slow).
+   Accuracy is compared with always guessing the most common label, so you can see whether it really learned
+   something, and the **log loss** (lower is better) shows whose percentages can be trusted: it punishes being
+   sure and wrong.
+4. **Saved model**. Models are saved to `ai/models/<task>.brain.json` (`mentora-brain/1` = Naive Bayes,
+   `mentora-brain/2` = embedding network with its word pieces), and taught examples to `ai/models/taught.jsonl`.
+   Both are kept out of git and blocked from the web. Training is repeatable: the same data always gives the
+   same model.
+
+On the local data (December 2026, 64 department examples, 10-fold): Naive Bayes was right 53% of the time
+(log loss 1.73), the embedding network 56% (log loss 1.51), so the department task keeps the network. With this
+little data the two are close; the network should pull ahead as more people are placed.
 
 ## Shell commands
 
@@ -195,7 +221,9 @@ ai/brain/knowledge.php  what the chatbot knows: company facts and topics (public
 ai/brain/chat.php       the chatbot: question -> topic -> answer
 ai/brain/features.php   text and applications -> features
 ai/brain/model.php      Naive Bayes model, cross-check, save/load
-ai/brain/data.php       tasks, data sources (database / fixture), taught examples, training
+ai/brain/network.php    embedding network (after LLMs-from-scratch): embeddings, softmax head, AdamW training
+ai/brain/tokenizer.php  byte-pair encoding tokenizer: word pieces learned from Mentora's own text
+ai/brain/data.php       tasks, data sources (database / fixture), taught examples, training (both models, keeps the better)
 ai/brain/brain.php      adds the brain's opinion to resume reviews (used by ai/resume_review.php)
 ai/brain/shell_syntax.php  tokenizer and parser
 ai/brain/shell.php      the shell: loop, pipes, redirection, variables, history, commands
