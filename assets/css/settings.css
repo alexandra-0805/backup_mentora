@@ -2516,6 +2516,36 @@ body.workspace-dark-mode .admin-table tbody tr.module-row-locked:hover td {
     flex-wrap: wrap;
 }
 
+/* Team size limits: Minimum and Maximum side by side */
+.department-dialog .field-label {
+    font-size: 12px;
+    font-weight: bold;
+    color: #315655;
+}
+
+.dept-limits {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    align-items: end;
+}
+
+@media (max-width: 560px) {
+    .dept-limits {
+        grid-template-columns: 1fr;
+    }
+}
+
+.dept-limits label {
+    display: grid;
+    gap: 6px;
+    font-weight: 600;
+}
+
+body.workspace-dark-mode .department-dialog .field-label {
+    color: #cfe3e0;
+}
+
 /* ---------- Consolidated report (admin/consolidated_report.php) ----------
    Setup panel on the left, a wider preview on the right; the preview's stat tiles fill each row
    (as many as fit), numbers never wrap, units are smaller. Stacks on tablets and phones. */

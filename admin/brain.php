@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/workflow.php';
 require_once __DIR__ . '/../ai/bootstrap.php';
+require_once __DIR__ . '/../includes/sample_applicants.php';
 
 const MENTORA_BRAIN_PAGE_MAX_TEXT = 5000;
 
@@ -40,11 +41,34 @@ if (mentora_is_post()) {
         mentora_redirect('admin/brain.php');
     }
 
+    // Practice data for the screening brain (includes/sample_applicants.php): works on the live site too.
+    if ($action === 'samples_add') {
+        $added = array_values(array_filter(mentora_add_sample_applicants($pdo), static fn(array $row): bool => $row['added']));
+        mentora_flash($added
+            ? count($added) . ' sample applicants were added to Screening. Accept the strong ones and decline the weak ones, then press Train now.'
+            : 'The sample applicants are already in Screening.');
+        mentora_redirect('admin/brain.php#samples');
+    }
+    if ($action === 'samples_remove') {
+        $removed = mentora_remove_sample_applicants($pdo);
+        mentora_flash($removed
+            ? count($removed) . ' sample applicants were removed. Press Train now so the screening brain forgets them.'
+            : 'There were no sample applicants to remove.');
+        mentora_redirect('admin/brain.php#samples');
+    }
+
     if ($action === 'ask') {
         // Asked with POST so applicant text never ends up in web addresses or server logs; nothing is saved.
         $task = (string) ($_POST['task'] ?? '');
         $applicantId = (int) ($_POST['applicant_id'] ?? 0);
         $text = trim((string) ($_POST['text'] ?? ''));
+        // A ready-made question picked in the Question field carries its own task, text and applicant.
+        if (str_starts_with($task, 'ask:')) {
+            $preset = json_decode(substr($task, 4), true);
+            $task = is_array($preset) ? (string) ($preset['task'] ?? '') : '';
+            $applicantId = is_array($preset) ? (int) ($preset['applicant_id'] ?? 0) : 0;
+            $text = is_array($preset) ? trim((string) ($preset['text'] ?? '')) : '';
+        }
         $ask = ['task' => $task, 'applicant_id' => $applicantId, 'text' => $text, 'problem' => null];
         // The chatbot trains itself in memory when needed, like on the home page.
         $model = isset(MENTORA_BRAIN_TASKS[$task]) ? ($task === 'chat' ? mentora_brain_chat_model() : mentora_brain_model($task)) : null;
@@ -107,6 +131,120 @@ $labelText = static fn(string $task, string $label): string => match ($task) {
     'screening' => $label === 'approved' ? 'Approved' : 'Declined',
     default => $label,
 };
+
+// The question picked in the form (department unless another one was just asked).
+$currentTask = isset(MENTORA_BRAIN_TASKS[$ask['task'] ?? '']) ? $ask['task'] : 'department';
+$questionTypes = [
+    'department' => 'Which department fits?',
+    'screening' => 'How likely is HR to approve? (Employee VA)',
+    'chat' => 'How would the chatbot answer? (type a question)',
+];
+$textLabels = ['department' => 'Or skills / resume text', 'screening' => 'Or skills / resume text', 'chat' => 'Visitor’s question'];
+$applicantNames = [];
+foreach ($applicants as $applicant) {
+    $applicantNames[(int) $applicant['id']] = ['name' => trim($applicant['first_name'] . ' ' . $applicant['last_name']), 'pathway' => (string) $applicant['pathway']];
+}
+
+// A department's first few required skills, A–Z ("CSS, HTML, JavaScript").
+$skillList = static function (array $skills, int $count): string {
+    $skills = array_slice($skills, 0, $count);
+    natcasesort($skills);
+
+    return implode(', ', $skills);
+};
+
+// Ready-made questions: one click asks them. Department ones come from each department's own required skills.
+$tryQuestions = ['department' => [], 'screening' => [], 'chat' => []];
+foreach ($source->departments() as $department) {
+    if (count($department['required']) >= 2 && count($tryQuestions['department']) < 4) {
+        $tryQuestions['department'][] = ['task' => 'department', 'text' => $skillList($department['required'], 3)];
+    }
+}
+foreach (array_slice(array_filter($applicantNames, static fn(array $a): bool => $a['pathway'] === 'employee_va'), 0, 3, true) as $id => $applicant) {
+    $tryQuestions['screening'][] = ['task' => 'screening', 'applicant_id' => $id, 'label' => $applicant['name']];
+}
+foreach (['bot', 'apply', 'va_journey', 'salary', 'hours', 'ceo'] as $topicId) {
+    if (isset($knowledge['topics'][$topicId])) {
+        $tryQuestions['chat'][] = ['task' => 'chat', 'text' => mentora_brain_chat_ask($topicId)];
+    }
+}
+
+// "Ask more": follow-up questions for the answer just shown.
+$moreQuestions = [];
+if ($ask !== null && $ask['problem'] === null) {
+    $askedApplicant = $applicantNames[$ask['applicant_id']] ?? null;
+    if ($ask['task'] === 'chat') {
+        foreach ($ask['chat']['suggestions'] ?? [] as $suggestion) {
+            $moreQuestions[] = ['task' => 'chat', 'text' => $suggestion];
+        }
+        foreach ($tryQuestions['chat'] as $question) {
+            if (mb_strtolower($question['text']) !== mb_strtolower($ask['text']) && count($moreQuestions) < 5) {
+                $moreQuestions[] = $question;
+            }
+        }
+    } elseif ($askedApplicant !== null) {
+        $other = $ask['task'] === 'department' ? 'screening' : 'department';
+        if ($other === 'department' || $askedApplicant['pathway'] === 'employee_va') {
+            $moreQuestions[] = [
+                'task' => $other,
+                'applicant_id' => $ask['applicant_id'],
+                'label' => ($other === 'department' ? 'Which department fits ' : 'How likely is HR to approve ') . $askedApplicant['name'] . '?',
+            ];
+        }
+        foreach ($tryQuestions[$ask['task']] as $question) {
+            if (($question['applicant_id'] ?? 0) !== $ask['applicant_id'] && count($moreQuestions) < 4) {
+                $moreQuestions[] = $question;
+            }
+        }
+    } else {
+        foreach ($tryQuestions['department'] as $question) {
+            if ($question['text'] !== $ask['text'] && count($moreQuestions) < 4) {
+                $moreQuestions[] = $question;
+            }
+        }
+    }
+}
+
+// A ready-made question as an option of the Question field: picking it asks it right away.
+// Its value carries the whole question ("ask:" + JSON); the server checks it like a typed one.
+$questionLabel = static function (array $question): string {
+    $label = $question['label'] ?? $question['text'];
+    if ($question['task'] === 'department' && !isset($question['label'])) {
+        return 'Which department fits: ' . $question['text'] . '?';
+    }
+    if ($question['task'] === 'screening' && !str_ends_with($label, '?')) {
+        return 'How likely is HR to approve ' . $label . '?';
+    }
+
+    return $question['task'] === 'chat' ? 'Chatbot: “' . $label . '”' : $label;
+};
+$questionOption = static function (array $question) use ($questionLabel): string {
+    $value = 'ask:' . json_encode([
+        'task' => $question['task'],
+        'text' => $question['text'] ?? '',
+        'applicant_id' => (int) ($question['applicant_id'] ?? 0),
+    ], JSON_UNESCAPED_UNICODE);
+
+    return '<option value="' . mentora_h($value) . '">' . mentora_h($questionLabel($question)) . '</option>';
+};
+// Every dropdown lists A–Z: its groups, and the choices in each group.
+$byLabel = static function (array $questions) use ($questionLabel): array {
+    usort($questions, static fn(array $a, array $b): int => strcasecmp($questionLabel($a), $questionLabel($b)));
+
+    return $questions;
+};
+$questionGroups = ['Write your own' => array_map(
+    static fn(string $type, string $title): string => '<option value="' . $type . '"' . ($type === $currentTask ? ' selected' : '') . '>' . mentora_h($title) . '</option>',
+    array_keys($questionTypes),
+    $questionTypes
+)];
+usort($questionGroups['Write your own'], static fn(string $a, string $b): int => strcasecmp(strip_tags($a), strip_tags($b)));
+foreach (['Ask more about this answer' => $moreQuestions, 'Departments' => $tryQuestions['department'], 'HR approval' => $tryQuestions['screening'], 'Chatbot' => $tryQuestions['chat']] as $heading => $questions) {
+    if ($questions) {
+        $questionGroups[$heading] = array_map($questionOption, $byLabel($questions));
+    }
+}
+uksort($questionGroups, 'strcasecmp');
 ?>
 <div class="admin-heading">
     <div>
@@ -130,19 +268,19 @@ $labelText = static fn(string $task, string $label): string => match ($task) {
 <div class="admin-grid">
     <section class="admin-panel">
         <h2>Ask the Brain</h2>
-        <p class="panel-subtitle">Choose an applicant, or type skills or resume text (department only). Nothing you ask is saved.</p>
-        <form method="post">
+        <p class="panel-subtitle">Click the Question field to pick a ready-made question (it’s asked right away), or choose a kind of question and write your own. Nothing you ask is saved.</p>
+        <form method="post" id="brain-ask-form">
             <?= mentora_csrf_field() ?>
             <input type="hidden" name="action" value="ask">
             <div class="field">
                 <label for="brain-task">Question</label>
                 <select id="brain-task" name="task">
-                    <option value="department"<?= ($ask['task'] ?? '') !== 'screening' ? ' selected' : '' ?>>Which department fits?</option>
-                    <option value="screening"<?= ($ask['task'] ?? '') === 'screening' ? ' selected' : '' ?>>How likely is HR to approve? (Employee VA)</option>
-                    <option value="chat"<?= ($ask['task'] ?? '') === 'chat' ? ' selected' : '' ?>>Chatbot: how would it answer this question? (text)</option>
+                    <?php foreach ($questionGroups as $heading => $options): ?>
+                        <optgroup label="<?= mentora_h($heading) ?>"><?= implode('', $options) ?></optgroup>
+                    <?php endforeach; ?>
                 </select>
             </div>
-            <div class="field">
+            <div class="field" data-brain-for="department screening"<?= $currentTask === 'chat' ? ' hidden' : '' ?>>
                 <label for="brain-applicant">Applicant</label>
                 <select id="brain-applicant" name="applicant_id">
                     <option value="0">— Use the text below —</option>
@@ -151,9 +289,9 @@ $labelText = static fn(string $task, string $label): string => match ($task) {
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div class="field">
-                <label for="brain-text">Or skills / resume text</label>
-                <textarea id="brain-text" name="text" rows="4" maxlength="<?= MENTORA_BRAIN_PAGE_MAX_TEXT ?>" placeholder="e.g. QuickBooks bookkeeping, payroll and invoices"><?= mentora_h($ask['text'] ?? '') ?></textarea>
+            <div class="field" data-brain-for="department chat"<?= $currentTask === 'screening' ? ' hidden' : '' ?>>
+                <label for="brain-text"><?= mentora_h($textLabels[$currentTask]) ?></label>
+                <textarea id="brain-text" name="text" rows="4" maxlength="<?= MENTORA_BRAIN_PAGE_MAX_TEXT ?>" placeholder="<?= $currentTask === 'chat' ? 'e.g. How do I apply?' : 'e.g. QuickBooks bookkeeping, payroll and invoices' ?>"><?= mentora_h($ask['text'] ?? '') ?></textarea>
             </div>
             <button class="admin-btn primary" type="submit">Ask</button>
         </form>
@@ -179,6 +317,9 @@ $labelText = static fn(string $task, string $label): string => match ($task) {
                 <div class="list-row"><span><?= mentora_h(mentora_brain_feature_label((string) $feature)) ?></span><b class="badge<?= $weight > 0 ? '' : ' warn' ?>"><?= sprintf('%+.1f', $weight) ?></b></div>
             <?php endforeach; ?>
         <?php endif; ?>
+        <?php if ($moreQuestions): ?>
+            <p class="panel-subtitle">Want to ask more? Click the Question field: follow-up questions are at the top.</p>
+        <?php endif; ?>
     </section>
 </div>
 
@@ -186,7 +327,7 @@ $labelText = static fn(string $task, string $label): string => match ($task) {
     <?php if ($task === 'chat'): ?>
         <section class="admin-panel">
             <h2>Home page chatbot <span class="badge<?= $missingFacts ? ' warn' : '' ?>"><?= count($knowledge['topics']) ?> topics</span></h2>
-            <p class="panel-subtitle">Visitors’ questions on the home page are answered from ai/brain/knowledge.php. It never makes answers up: unfamiliar questions get “I’m not sure” and hello@mentora.ph. Questions aren’t saved.</p>
+            <p class="panel-subtitle">Visitors’ questions on the home page are answered from ai/brain/knowledge.php. It never makes answers up: unclear questions get “Did you mean…?”, and unfamiliar ones an honest “I didn’t catch that” with hello@mentora.ph. Questions aren’t saved.</p>
             <?php if ($missingFacts): ?>
                 <div class="list-row"><span>Not filled in yet, so the chatbot says it doesn’t know: <strong><?= mentora_h(implode(', ', $missingFacts)) ?></strong>. Add them to the company facts in ai/brain/knowledge.php.</span><b class="badge warn"><?= count($missingFacts) ?></b></div>
             <?php else: ?>
@@ -210,6 +351,23 @@ $labelText = static fn(string $task, string $label): string => match ($task) {
             <div class="list-row"><span>Can’t train yet: <?= mentora_h($row['not_ready']) ?></span></div>
         <?php elseif (!$row['trained']): ?>
             <div class="list-row"><span>Ready to train. Press Train now.</span></div>
+        <?php endif; ?>
+        <?php if ($task === 'screening'): $sampleCount = mentora_sample_applicant_count($pdo); ?>
+            <div class="list-row" id="samples">
+                <span><strong>Practice applicants</strong><br><?= $sampleCount
+                    ? $sampleCount . ' fictional Employee VA applicants are in Screening. Decisions on them train this brain on made-up people, so remove them when you’re done practising.'
+                    : 'Add ' . count(MENTORA_SAMPLE_APPLICANTS) . ' fictional Employee VA applicants (5 strong, 5 weak) to Screening to practise Accept and Decline. Their emails end in ' . MENTORA_SAMPLE_DOMAIN . ', so they can’t sign in or get mail.' ?></span>
+                <form method="post"><?= mentora_csrf_field() ?>
+                    <?php if ($sampleCount): ?>
+                        <input type="hidden" name="action" value="samples_remove">
+                        <button class="admin-btn" type="submit" data-confirm-tone="danger" data-confirm-title="Remove the sample applicants?"
+                            data-confirm="All <?= $sampleCount ?> are deleted, with any decisions made on them. Press Train now afterwards so the screening brain forgets them.">Remove samples</button>
+                    <?php else: ?>
+                        <input type="hidden" name="action" value="samples_add">
+                        <button class="admin-btn" type="submit">Add sample applicants</button>
+                    <?php endif; ?>
+                </form>
+            </div>
         <?php endif; ?>
     </section>
     <?php if ($task === 'department'): ?>
@@ -238,6 +396,198 @@ $labelText = static fn(string $task, string $label): string => match ($task) {
     <?php endif; ?>
 <?php endforeach; ?>
 
+<script>
+    (() => {
+        const form = document.getElementById('brain-ask-form');
+        const question = document.getElementById('brain-task');
+        const applicant = document.getElementById('brain-applicant');
+        const text = document.getElementById('brain-text');
+        const textLabel = form.querySelector('label[for="brain-text"]');
+        const labels = <?= json_encode($textLabels, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+        const chevron = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+        const norm = (value) => value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+        const task = () => question.value.startsWith('ask:') ? '' : question.value;
+
+        // A dropdown like the employee form's: click the field (or its arrow) to open the list, type to filter,
+        // arrow keys and Enter to pick. items() gives [{group, label, value, selected}].
+        const makeCombo = ({ wrap, field, items, onChoose, filters }) => {
+            wrap.classList.add('brain-combo');
+            const list = document.createElement('ul');
+            list.className = 'brain-combo-list';
+            list.id = field.id + '-listbox';
+            list.setAttribute('role', 'listbox');
+            list.hidden = true;
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'brain-combo-toggle';
+            toggle.tabIndex = -1;
+            toggle.setAttribute('aria-label', 'Show all choices');
+            toggle.innerHTML = chevron;
+            wrap.append(toggle, list);
+            field.setAttribute('role', 'combobox');
+            field.setAttribute('aria-controls', list.id);
+            field.setAttribute('aria-expanded', 'false');
+            field.setAttribute('autocomplete', 'off');
+
+            let shown = [];
+            let active = -1;
+            const options = () => [...list.querySelectorAll('.brain-combo-option')];
+            const setActive = (index) => {
+                active = index;
+                options().forEach((item, i) => item.classList.toggle('is-active', i === index));
+                const item = options()[index];
+                if (item) {
+                    item.scrollIntoView({ block: 'nearest' });
+                    field.setAttribute('aria-activedescendant', item.id);
+                } else {
+                    field.removeAttribute('aria-activedescendant');
+                }
+            };
+            const draw = (showAll) => {
+                const query = showAll || !filters() ? '' : norm(field.value);
+                shown = items().filter((item) => query === '' || norm(item.label).includes(query) || norm(item.group || '').includes(query));
+                const rows = [];
+                let group = null;
+                shown.forEach((item, i) => {
+                    if (item.group && item.group !== group) {
+                        group = item.group;
+                        const heading = document.createElement('li');
+                        heading.className = 'brain-combo-group';
+                        heading.setAttribute('role', 'presentation');
+                        heading.textContent = group;
+                        rows.push(heading);
+                    }
+                    const row = document.createElement('li');
+                    row.className = 'brain-combo-option';
+                    row.id = list.id + '-' + i;
+                    row.dataset.index = String(i);
+                    row.setAttribute('role', 'option');
+                    row.setAttribute('aria-selected', String(Boolean(item.selected)));
+                    row.textContent = item.label;
+                    rows.push(row);
+                });
+                if (!shown.length) {
+                    const empty = document.createElement('li');
+                    empty.className = 'brain-combo-empty';
+                    empty.textContent = 'Nothing matches. What you typed is kept.';
+                    rows.push(empty);
+                }
+                list.replaceChildren(...rows);
+                setActive(showAll ? shown.findIndex((item) => item.selected) : -1);
+            };
+            const open = (showAll) => {
+                if (!items().length) {
+                    return;
+                }
+                draw(showAll);
+                list.hidden = false;
+                wrap.classList.add('is-open');
+                field.setAttribute('aria-expanded', 'true');
+            };
+            const close = () => {
+                list.hidden = true;
+                wrap.classList.remove('is-open');
+                field.setAttribute('aria-expanded', 'false');
+                field.removeAttribute('aria-activedescendant');
+            };
+            const choose = (index) => {
+                const item = shown[index];
+                if (item) {
+                    close();
+                    onChoose(item);
+                }
+            };
+            field.addEventListener('focus', () => open(true));
+            field.addEventListener('click', () => { if (list.hidden) { open(true); } });
+            field.addEventListener('input', () => open(false));
+            field.addEventListener('blur', () => setTimeout(close, 120));
+            field.addEventListener('keydown', (event) => {
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    if (list.hidden) {
+                        open(true);
+                    } else if (shown.length) {
+                        setActive((active + (event.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length);
+                    }
+                } else if (event.key === 'Enter' && !list.hidden && active >= 0) {
+                    event.preventDefault();
+                    choose(active);
+                } else if (event.key === 'Escape' && !list.hidden) {
+                    event.preventDefault();
+                    close();
+                }
+            });
+            toggle.addEventListener('mousedown', (event) => event.preventDefault());
+            toggle.addEventListener('click', () => {
+                if (list.hidden) {
+                    field.focus();
+                    open(true);
+                } else {
+                    close();
+                }
+            });
+            list.addEventListener('mousedown', (event) => event.preventDefault());
+            list.addEventListener('click', (event) => {
+                const row = event.target.closest('.brain-combo-option');
+                if (row) {
+                    choose(Number(row.dataset.index));
+                }
+            });
+        };
+
+        // Question and Applicant: the real <select> stays (hidden) and is what the form sends.
+        const comboForSelect = (select, onPicked) => {
+            const field = document.createElement('input');
+            field.type = 'text';
+            field.id = select.id + '-field';
+            field.spellcheck = false;
+            const wrap = document.createElement('div');
+            select.after(wrap);
+            wrap.append(field);
+            form.querySelector('label[for="' + select.id + '"]').htmlFor = field.id;
+            select.hidden = true;
+            select.tabIndex = -1;
+            select.setAttribute('aria-hidden', 'true');
+            select.classList.add('brain-combo-source');
+            const shownLabel = () => select.options[select.selectedIndex]?.textContent.trim() || '';
+            field.value = shownLabel();
+            field.addEventListener('focus', () => field.select());
+            field.addEventListener('blur', () => setTimeout(() => { field.value = shownLabel(); }, 130));
+            makeCombo({
+                wrap,
+                field,
+                items: () => [...select.options].map((option) => ({
+                    group: option.parentElement.tagName === 'OPTGROUP' ? option.parentElement.label : '',
+                    label: option.textContent.trim(),
+                    value: option.value,
+                    selected: option.selected,
+                })),
+                filters: () => field.value !== shownLabel(),
+                onChoose: (item) => {
+                    select.value = item.value;
+                    field.value = item.label;
+                    onPicked(item);
+                },
+            });
+        };
+
+        // Picking a kind of question shows only the fields it uses: applicant (department, screening), text (department, chatbot).
+        const update = () => {
+            const current = task();
+            form.querySelectorAll('[data-brain-for]').forEach((field) => {
+                field.hidden = !field.dataset.brainFor.split(' ').includes(current);
+            });
+            textLabel.textContent = labels[current];
+            text.placeholder = current === 'chat' ? 'e.g. How do I apply?' : 'e.g. QuickBooks bookkeeping, payroll and invoices';
+        };
+
+        // Question: a ready-made question is asked as soon as it's picked; a kind of question shows its fields.
+        comboForSelect(question, (item) => (item.value.startsWith('ask:') ? form.requestSubmit() : update()));
+        // Applicant: picking someone asks about them right away.
+        comboForSelect(applicant, (item) => { if (item.value !== '0') { form.requestSubmit(); } });
+        update();
+    })();
+</script>
 <?php if ($ask !== null): ?>
     <script>document.getElementById('answer').scrollIntoView({ block: 'start' });</script>
 <?php endif; ?>

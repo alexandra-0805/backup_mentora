@@ -68,6 +68,7 @@ function mentora_training_modules(string $pathway): array
             'welcome' => ['Welcome to Mentora PH', 1],
             'remote_work' => ['Remote Work Essentials', 1],
             'account_optimization' => ['Optimizing Your Accounts', 1],
+            'linkedin_profile' => ['LinkedIn Profile Optimization', 1],
             'workspace_files' => ['Google Workspace & File Standards', 1],
             'client_basics' => ['Client Communication Basics', 1],
             'data_privacy' => ['Data Privacy Essentials', 1],
@@ -76,6 +77,7 @@ function mentora_training_modules(string $pathway): array
         : [
             'policies' => ['Welcome & Company Policies', 1],
             'account_optimization' => ['Optimizing Your Accounts', 1],
+            'linkedin_profile' => ['LinkedIn Profile Optimization', 1],
             'va_workflow' => ['Executive VA Workflow', 1],
             'client_standards' => ['Client Communication Standards', 1],
             'security' => ['Information Security & Privacy', 1],
@@ -289,11 +291,13 @@ function mentora_team_candidates(PDO $pdo, ?int $departmentId = null): array
 
 /**
  * Add a person to a department's team. Agents ($me role agent) can only add to their own department, and an intern
- * gets them as supervising agent. Notifies the person, the department's agent and HR.
+ * gets them as supervising agent. A full department (at its maximum team size) takes no one new, except someone HR
+ * already accepted for it. Notifies the person, the department's agent and HR.
  * @return array{0: bool, 1: string} [saved, message for the flash]
  */
 function mentora_add_to_team(PDO $pdo, array $me, int $userId, int $departmentId): array
 {
+    require_once __DIR__ . '/department_health.php'; // full departments
     $isAdmin = $me['role'] === 'admin';
     $myDepartment = $isAdmin ? null : mentora_agent_department($pdo, (int) $me['id']);
     $departments = array_column(mentora_departments($pdo), 'name', 'id');
@@ -306,6 +310,8 @@ function mentora_add_to_team(PDO $pdo, array $me, int $userId, int $departmentId
         $person === null => 'That person can’t be added. They may already have a team or not have reached their team step yet.',
         $person['pathway'] === 'employee_va' && $person['planned_department_id'] !== null && (int) $person['planned_department_id'] !== $departmentId
             => 'HR accepted ' . $person['name'] . ' for ' . $person['planned_department_name'] . '. Change it from their User details.',
+        // At its maximum team size: one more would overload it (includes/department_health.php).
+        ($full = mentora_department_full_error($pdo, $departmentId, $userId)) !== null => $full,
         default => null,
     };
     if ($error !== null) {

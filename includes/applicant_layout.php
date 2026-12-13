@@ -183,7 +183,7 @@ $now = new DateTimeImmutable(
 
     <link
         rel="stylesheet"
-        href="../../assets/css/admin.css?v=18">
+        href="../../assets/css/admin.css?v=21">
 
     <link
         rel="stylesheet"

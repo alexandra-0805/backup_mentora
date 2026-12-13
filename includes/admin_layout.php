@@ -9,6 +9,10 @@ require_once __DIR__ . '/auth_check.php';
 
 mentora_require_login(['admin']);
 
+// Has any department's VA-skills status changed? Notifies HR and that department's agent (before the bell count).
+require_once __DIR__ . '/department_health.php';
+mentora_department_health_check($pdo);
+
 require __DIR__ . '/header_counts.php';
 
 // Fallback HTML escaper in case it isn't defined by the includes above
@@ -66,8 +70,8 @@ $adminNav = [
     <title><?= $e($pageTitle) ?></title>
     <link rel="icon" type="image/png" href="../assets/images/mentora-logo.png?v=1">
     <link rel="stylesheet" href="../assets/css/style.css?v=44">
-    <link rel="stylesheet" href="../assets/css/admin.css?v=18">
-    <link rel="stylesheet" href="../assets/css/settings.css?v=45">
+    <link rel="stylesheet" href="../assets/css/admin.css?v=21">
+    <link rel="stylesheet" href="../assets/css/settings.css?v=46">
     <link rel="stylesheet" href="../assets/css/theme.css?v=10">
     <link rel="stylesheet" href="../assets/css/dialog.css?v=2">
     <?php require __DIR__ . '/theme_boot.php'; ?>

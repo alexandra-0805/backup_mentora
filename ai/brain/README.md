@@ -42,7 +42,10 @@ E:\xampp_db\php\php.exe ai\shell.php -c "train all > ai\models\last-training.txt
 
 - **Admin → Screening → Mentora Brain** (`admin/brain.php`) shows each task's accuracy, mistakes and training
   data. It has a **Train now** button, which also works on the live site because it is plain PHP, and an
-  **Ask the Brain** box.
+  **Ask the Brain** box. Its **Question** and **Applicant** fields are dropdowns like the employee form's, listed
+  A–Z: click one to pick, or type to filter. **Question** lists the kinds of question, ready-made questions
+  (department skills, applicants, chatbot questions) and, after an answer, follow-ups. Picking a ready-made question
+  or an applicant asks it right away. The text box is a plain box for your own skills, résumé text or question.
 - **The home page chat** asks the brain's `chat` task (`api/v1/chat.php`, public). It answers questions about
   Mentora (name, mission, history, CEO, people) and how it works as a VA trainee or intern, from
   `ai/brain/knowledge.php`. Fill in the company facts there (CEO, founding, history, team, office). Until
@@ -106,6 +109,13 @@ decided. It also reads job-relevant facts only: skills, education level, years o
 application is, and the role's department. Names, location, school, age and contact details are never shown to
 it, so it can't learn to favour or avoid them. Still, it copies HR's past habits, good and bad. Check
 `explain screening @ID` now and then, and treat it as a second opinion, never as the decision.
+
+To practise, press **Add sample applicants** in the Screening brain panel on the Mentora Brain page. This works on
+the live site too; on localhost, `php tools/sample_applicants.php` does the same. It adds 10 fictional Employee VA
+applicants (5 strong and 5 weak, with emails at `@sample.example.com`) to Screening, each already reviewed.
+Accepting one doesn't notify the department's agent. Accepting and declining them does train the brain, but on
+made-up people, so treat that model as a demo only. **Remove samples** (or `--remove`) deletes the samples and
+everything they left behind. After that, press **Train now** again so the model forgets them.
 
 ## How it works
 

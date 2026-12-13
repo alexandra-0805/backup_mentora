@@ -12,6 +12,20 @@ if (mentora_is_post()) {
     $description = mb_substr(trim((string) ($_POST['description'] ?? '')), 0, 255);
     $requiredSkills = implode(', ', mentora_parse_skill_list((string) ($_POST['required_skills'] ?? '')));
     $id = (int) ($_POST['id'] ?? 0);
+    // Team size limits (empty: the defaults, includes/department_health.php): a minimum for everyone, and a maximum
+    // for VA employees and one for interns (the team's maximum is the two together).
+    $limit = static fn(string $key): ?int => trim((string) ($_POST[$key] ?? '')) === '' ? null : (int) $_POST[$key];
+    [$minPeople, $maxEmployees, $maxInterns] = [$limit('min_people'), $limit('max_employees'), $limit('max_interns')];
+    $outside = static fn(?int $value, int $low): bool => $value !== null && ($value < $low || $value > 999);
+    $limitsError = match (true) {
+        $outside($minPeople, 0) || $outside($maxEmployees, 0) || $outside($maxInterns, 0)
+            => 'Team size limits are whole numbers from 0 to 999.',
+        ($maxEmployees ?? MENTORA_TEAM_MAX_EMPLOYEES) + ($maxInterns ?? MENTORA_TEAM_MAX_INTERNS) === 0
+            => 'A department needs room for at least one VA employee or intern.',
+        ($maxEmployees ?? MENTORA_TEAM_MAX_EMPLOYEES) + ($maxInterns ?? MENTORA_TEAM_MAX_INTERNS) < ($minPeople ?? MENTORA_TEAM_MIN)
+            => 'The minimum team size can’t be more than the maximum VA employees and interns together.',
+        default => null,
+    };
     // The department's one agent (empty: none). Picking an agent who leads another department moves them here.
     $agentId = (int) ($_POST['agent_id'] ?? 0) ?: null;
     $agents = array_column($pdo->query("SELECT id, CONCAT(first_name, ' ', last_name) AS name, department_id FROM users WHERE role = 'agent' AND status <> 'disabled'")->fetchAll(), null, 'id');
@@ -52,9 +66,13 @@ if (mentora_is_post()) {
     } elseif (in_array($action, ['add', 'update'], true) && $agentId !== null && !isset($agents[$agentId])) {
         mentora_flash('Please choose an agent from the list.', 'error');
         $next = $formAgain;
+    } elseif (in_array($action, ['add', 'update'], true) && $limitsError !== null) {
+        mentora_flash($limitsError, 'error');
+        $next = $formAgain;
     } elseif ($action === 'add') {
         $pdo->beginTransaction();
-        $pdo->prepare('INSERT INTO departments (name, description, required_skills) VALUES (?, ?, ?)')->execute([$name, $description, $requiredSkills]);
+        $pdo->prepare('INSERT INTO departments (name, description, required_skills, min_people, max_employees, max_interns) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$name, $description, $requiredSkills, $minPeople, $maxEmployees, $maxInterns]);
         $agentNote = $setAgent($pdo, (int) $pdo->lastInsertId(), $name);
         $pdo->commit();
         $another = ($_POST['then'] ?? '') === 'another';
@@ -62,7 +80,8 @@ if (mentora_is_post()) {
         $next = $another ? 'admin/department.php?add=1' : 'admin/department.php';
     } elseif ($action === 'update') {
         $pdo->beginTransaction();
-        $pdo->prepare('UPDATE departments SET name = ?, description = ?, required_skills = ? WHERE id = ?')->execute([$name, $description, $requiredSkills, $id]);
+        $pdo->prepare('UPDATE departments SET name = ?, description = ?, required_skills = ?, min_people = ?, max_employees = ?, max_interns = ? WHERE id = ?')
+            ->execute([$name, $description, $requiredSkills, $minPeople, $maxEmployees, $maxInterns, $id]);
         $agentNote = $setAgent($pdo, $id, $name);
         $pdo->commit();
         mentora_flash('“' . $name . '” was updated.' . $agentNote);
@@ -96,6 +115,9 @@ $departments = $pdo->query("SELECT d.id,
         d.name,
         d.description,
         d.required_skills,
+        d.min_people,
+        d.max_employees,
+        d.max_interns,
         COUNT(u.id) AS people,
         SUM(u.role = 'agent') AS agents,
         SUM(u.role = 'applicant' AND u.pathway = 'internship') AS interns,
@@ -122,6 +144,7 @@ $unassigned = $pdo->query("SELECT u.id, u.first_name, u.last_name, u.role, u.pat
 // Reopen the form after "Save & add another" (?add=1) or after an error (?add=1 / ?edit=ID).
 $reopen = isset($_GET['add']) ? 'add' : ((int) ($_GET['edit'] ?? 0) > 0 ? 'edit-' . (int) $_GET['edit'] : '');
 $skillMap = mentora_department_skill_map($pdo);
+$openTasks = mentora_department_open_tasks($pdo); // includes/department_health.php (loaded by admin_layout.php)
 $agentOptions = $pdo->query("SELECT u.id, u.first_name, u.last_name, d.name AS department_name
     FROM users u LEFT JOIN departments d ON d.id = u.department_id
     WHERE u.role = 'agent' AND u.status <> 'disabled' ORDER BY u.first_name, u.last_name")->fetchAll();
@@ -165,21 +188,24 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
                 <th>Description</th>
                 <th>People assigned</th>
                 <th>Agent</th>
-                <th>Lacking skills</th>
+                <th>VA skills</th>
                 <th>Actions</th>
             </tr>
         </thead>
         <tbody>
-    <?php foreach ($departments as $department): $skills = $skillMap[(int) $department['id']] ?? ['required' => [], 'lacking' => []]; ?>
-        <tr><td><?= mentora_h($department['name']) ?></td><td><?= mentora_h($department['description']) ?></td>
+    <?php foreach ($departments as $department): $skills = $skillMap[(int) $department['id']] ?? ['required' => [], 'lacking' => [], 'people' => 0, 'employees' => 0, 'interns' => 0];
+        $health = mentora_department_health($skills, $openTasks[(int) $department['id']] ?? 0); ?>
+        <tr id="dept-<?= (int) $department['id'] ?>"><td><?= mentora_h($department['name']) ?></td><td><?= mentora_h($department['description']) ?></td>
             <td><?= (int) $department['people'] ?><br><small><?= (int) $department['employees'] ?> employees · <?= (int) $department['interns'] ?> interns · <?= (int) $department['agents'] ?> agents<?= (int) $department['joining']
                 ? ' · ' . (int) $department['joining'] . ' joining'
                 : '' ?></small>
+                <br><span class="badge <?= $health['staffing_badge'] ?>" title="VA employees and interns, limit <?= $health['limits'] ?>"><?= $health['staffing_label'] ?></span>
+                <small>limit <?= $health['limits'] ?></small>
             </td>
             <td><?= $department['agent_names'] !== null
                 ? mentora_h($department['agent_names']) . ((int) $department['agents'] > 1 ? '<br><small class="badge warn">One agent per department: pick one in Edit</small>' : '')
                 : '<small class="panel-subtitle">No agent yet · pick one in Edit</small>' ?></td>
-            <td><?= $skills['required']
+            <td><span class="badge <?= $health['badge'] ?>" title="<?= mentora_h($health['reason']) ?>"><?= $health['label'] ?></span><br><?= $skills['required']
                 ? mentora_skill_chips($skills['lacking'], $skills['lacking'], 'No gaps') . '<br><small>' . count($skills['required']) . ' required skills</small>'
                 : '<small class="panel-subtitle">Add required skills to find gaps</small>' ?></td>
             <td class="row-actions">
@@ -192,6 +218,9 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
                     data-dept-name="<?= mentora_h($department['name']) ?>"
                     data-dept-description="<?= mentora_h($department['description']) ?>"
                     data-dept-skills="<?= mentora_h($department['required_skills'] ?? '') ?>"
+                    data-dept-min="<?= $department['min_people'] !== null ? (int) $department['min_people'] : '' ?>"
+                    data-dept-max-employees="<?= $department['max_employees'] !== null ? (int) $department['max_employees'] : '' ?>"
+                    data-dept-max-interns="<?= $department['max_interns'] !== null ? (int) $department['max_interns'] : '' ?>"
                     data-dept-agent="<?= (int) $department['agent_id'] ?: '' ?>">Edit</button>
                 <form method="post"><?= mentora_csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int) $department['id'] ?>"><button class="admin-btn" type="submit" data-confirm-title="Delete <?= mentora_h($department['name']) ?>?" data-confirm="<?= (int) $department['people'] ?> people will become unassigned. You can assign them to another department." data-confirm-tone="danger" data-confirm-action="Delete">Delete</button>
                 </form>
@@ -202,7 +231,7 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
     <button class="admin-btn" type="button" data-bs-toggle="dialog" data-bs-target="#department-dialog" data-dept-open="add">+ Add another department</button>
 </div>
 </section>
-<?php mentora_render_skill_gaps($skillMap); ?>
+<?php mentora_render_skill_gaps($skillMap, 'Department skill gaps', $openTasks); ?>
 <section class="admin-panel" style="margin-top:16px"><h2>Unassigned people</h2><p class="panel-subtitle">Open someone to choose their department.</p>
     <?php if (!$unassigned): ?><p class="panel-subtitle">Everyone has a department.</p><?php endif; ?>
     <?php foreach (array_slice($unassigned, 0, 8) as $person): ?>
@@ -231,6 +260,15 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
             <div class="field">
                 <label for="dept-skills">Required skills</label><textarea id="dept-skills" name="required_skills" rows="3" maxlength="2000" placeholder="Separate with commas" data-dept-field="required_skills"></textarea>
                 <small>Separate with commas. Screening finds which of these the team is lacking and notifies you and the department when an applicant has them.</small>
+            </div>
+            <div class="field">
+                <span class="field-label" id="dept-limits-label">Team size (VA employees and interns)</span>
+                <div class="dept-limits" role="group" aria-labelledby="dept-limits-label">
+                    <label for="dept-min">Minimum people <input id="dept-min" name="min_people" type="number" min="0" max="999" step="1" inputmode="numeric" placeholder="<?= MENTORA_TEAM_MIN ?>" data-dept-field="min_people"></label>
+                    <label for="dept-max-employees">Maximum VA employees <input id="dept-max-employees" name="max_employees" type="number" min="0" max="999" step="1" inputmode="numeric" placeholder="<?= MENTORA_TEAM_MAX_EMPLOYEES ?>" data-dept-field="max_employees"></label>
+                    <label for="dept-max-interns">Maximum interns <input id="dept-max-interns" name="max_interns" type="number" min="0" max="999" step="1" inputmode="numeric" placeholder="<?= MENTORA_TEAM_MAX_INTERNS ?>" data-dept-field="max_interns"></label>
+                </div>
+                <small>Below the minimum it’s “Too low” (the department needs to grow); more VA employees or interns than their maximum is “Overloaded”, and no more of them can join. You and the department’s agent are notified when it changes. Leave empty for the defaults: at least <?= MENTORA_TEAM_MIN ?> people, at most <?= MENTORA_TEAM_MAX_EMPLOYEES ?> VA employees and <?= MENTORA_TEAM_MAX_INTERNS ?> interns (<?= MENTORA_TEAM_MAX_EMPLOYEES + MENTORA_TEAM_MAX_INTERNS ?> in all).</small>
             </div>
             <div class="field">
                 <label for="dept-agent">Department agent</label><select id="dept-agent" name="agent_id" data-dept-field="agent_id">
@@ -264,6 +302,9 @@ $lackingCount = count(array_filter($skillMap, static fn($d) => $d['lacking']));
             field('name').value = editing ? button.dataset.deptName : '';
             field('description').value = editing ? button.dataset.deptDescription : '';
             field('required_skills').value = editing ? button.dataset.deptSkills : '';
+            field('min_people').value = editing ? button.dataset.deptMin : '';
+            field('max_employees').value = editing ? button.dataset.deptMaxEmployees : '';
+            field('max_interns').value = editing ? button.dataset.deptMaxInterns : '';
             field('agent_id').value = editing ? button.dataset.deptAgent : '';
             title.textContent = editing ? 'Edit ' + button.dataset.deptName : 'Add a department';
             save.textContent = editing ? 'Save changes' : 'Add department';

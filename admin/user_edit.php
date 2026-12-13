@@ -17,6 +17,7 @@ require_once __DIR__ . '/../includes/account_invites.php';
 require_once __DIR__ . '/../includes/invite_panel.php';
 require_once __DIR__ . '/../includes/training_certificate.php';
 require_once __DIR__ . '/../includes/archive.php';
+require_once __DIR__ . '/../includes/department_health.php'; // full departments
 
 $roles = ['applicant' => 'Intern / employee', 'agent' => 'Agent', 'admin' => 'HR administrator'];
 $pathways = ['internship' => 'Internship', 'employee_va' => 'Employee VA'];
@@ -98,6 +99,14 @@ if (mentora_is_post()) {
                 mentora_flash('The department can’t be assigned yet. ' . $blocked, 'error');
                 mentora_redirect($back);
             }
+        }
+        // A department full for their kind (its maximum of interns, or of VA employees, for the pathway being saved)
+        // takes no new one. Only checked when the department changes, so other edits still save for someone already in
+        // one. Agents don't count.
+        if ($role === 'applicant' && $departmentId !== null && $departmentId !== (int) $user['department_id']
+            && ($full = mentora_department_full_error($pdo, $departmentId, $id, $pathway)) !== null) {
+            mentora_flash($full, 'error');
+            mentora_redirect($back);
         }
         $pdo->prepare('UPDATE users SET first_name = ?, last_name = ?, email = ?, role = ?, pathway = ?, department_id = ?, agent_id = ? WHERE id = ?')
             ->execute([$first, $savedLast, $email, $role, $pathway, $departmentId, $agentId, $id]);
@@ -225,9 +234,13 @@ $statusBadge = [
                 <div class="field">
                     <label for="department_id">Department</label><select id="department_id" name="department_id">
                         <option value="">Not assigned</option>
-                        <?php foreach (mentora_departments($pdo) as $department): ?>
-                        <option value="<?= (int) $department['id'] ?>"<?= (int) $user['department_id'] === (int) $department['id'] ? ' selected' : '' ?>><?= mentora_h($department['name']) ?></option>
-                        <?php endforeach; ?></select>
+                        <?php // For an intern or employee, departments full for their kind (interns or VA employees) are marked
+                        // (not the one they already count in). They stay selectable, since the role can be changed here too;
+                        // saving them into one is refused. Agents and HR don't count toward team size, so nothing is marked for them. ?>
+                        <?php $isMember = $user['role'] === 'applicant'; ?>
+                        <?= mentora_department_options($isMember ? mentora_departments_with_room($pdo, (string) $user['pathway']) : mentora_departments($pdo),
+                            (int) $user['department_id'] ?: null, $isMember ? mentora_counted_department($pdo, (int) $user['id']) : null, false) ?></select>
+                    <?php if ($isMember): ?><small>A department marked full has its maximum of <?= $user['pathway'] === 'internship' ? 'interns' : 'VA employees' ?> and takes no new one. Raise its limit in Departments first.</small><?php endif; ?>
                 </div>
                 <div class="field" data-for-role="intern">
                     <label for="agent_id">Supervising agent</label><select id="agent_id" name="agent_id">

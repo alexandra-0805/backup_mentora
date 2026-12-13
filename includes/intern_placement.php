@@ -138,6 +138,7 @@ function mentora_notify_intern_ready_for_team(PDO $pdo, int $userId, int $except
 function mentora_place_intern(PDO $pdo, array $me, int $userId, int $departmentId): array
 {
     require_once __DIR__ . '/hiring_progress.php';
+    require_once __DIR__ . '/department_health.php'; // full departments
     $departments = array_column(mentora_departments($pdo), 'name', 'id');
     $person = mentora_person($pdo, $userId);
     $isIntern = $person && $person['role'] === 'applicant' && $person['status'] === 'active' && $person['pathway'] === 'internship';
@@ -146,6 +147,8 @@ function mentora_place_intern(PDO $pdo, array $me, int $userId, int $departmentI
         !isset($departments[$departmentId]) => 'Please choose a department from the list.',
         !empty($person['department_id']) => 'They already have a team. Change it from their profile.',
         ($blocked = mentora_step_blocked($pdo, $userId, 'internship', 'Team assignment')) !== null => 'The team can’t be assigned yet. ' . $blocked,
+        // At its maximum team size (includes/department_health.php): one more would overload it.
+        ($full = mentora_department_full_error($pdo, $departmentId, $userId)) !== null => $full,
         default => null,
     };
     if ($error !== null) {
@@ -232,9 +235,8 @@ function mentora_render_placement_card(array $row, array $departments, ?int $myD
                 <input type="hidden" name="user_id" value="<?= $userId ?>">
                 <select name="department_id" aria-label="Department for <?= mentora_h($row['name']) ?>" required>
                     <option value="">Assign to department…</option>
-                    <?php foreach ($departments as $department): ?>
-                        <option value="<?= (int) $department['id'] ?>"<?= (int) $department['id'] === (int) ($suggested['id'] ?? 0) ? ' selected' : '' ?>><?= mentora_h($department['name']) ?></option>
-                    <?php endforeach; ?>
+                    <?php // Full departments are listed but can't be picked (includes/department_health.php). ?>
+                    <?= mentora_department_options($departments, (int) ($suggested['id'] ?? 0)) ?>
                 </select>
                 <button class="admin-btn primary" type="submit"
                     data-confirm-title="Assign <?= mentora_h($row['name']) ?>?"

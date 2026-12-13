@@ -154,6 +154,16 @@ $teamJoining = count(array_filter($myTeam, static fn(array $p): bool => $p['depa
     <div class="notice-row">
         <span>Your team</span><strong><?= count($myTeam) ?> <?= count($myTeam) === 1 ? 'person' : 'people' ?> · <?= count($myTeam) - $teamEmployees ?> intern(s) · <?= $teamEmployees ?> employee(s)<?= $teamJoining ? ' · ' . $teamJoining . ' joining' : '' ?></strong>
     </div>
+    <?php if ($myDepartment && ($skills = mentora_department_skill_map($pdo)[$myDepartmentId] ?? null)):
+        // Only the agent's own department (one each); includes/department_health.php, loaded by agent_layout.php.
+        $health = mentora_department_health($skills, mentora_department_open_tasks($pdo)[$myDepartmentId] ?? 0); ?>
+    <div class="notice-row" id="department-health">
+        <span>People and VA skills <span class="badge <?= $health['badge'] ?>"><?= $health['label'] ?></span>
+            <span class="badge <?= $health['staffing_badge'] ?>" title="Team size, limit <?= $health['limits'] ?>"><?= $health['staffing_label'] ?></span>
+            <br><small><?= mentora_h($health['reason']) ?></small></span>
+        <a class="badge <?= $health['status'] === 'good' ? '' : 'warn' ?>" href="candidates.php#department-health"><?= $health['staffing'] === 'over' || $health['status'] === 'good' ? 'View' : 'Find candidates' ?></a>
+    </div>
+    <?php endif; ?>
     <?php if ($myDepartment): ?>
     <div class="notice-row">
         <span>Other agents here</span><strong><?= $departmentAgents

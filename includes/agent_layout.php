@@ -10,6 +10,10 @@ require_once __DIR__ . '/auth_check.php';
 // Agent pages show and change interns' records, so they need an agent (or HR admin) account.
 mentora_require_login(['agent', 'admin']);
 
+// Has any department's VA-skills status changed? Notifies HR and that department's agent (before the bell count).
+require_once __DIR__ . '/department_health.php';
+mentora_department_health_check($pdo);
+
 require __DIR__ . '/header_counts.php';
 
 /* Fallback HTML escaper */
@@ -102,11 +106,11 @@ $navCounts = ['candidates.php' => (int) $candidateCountQuery->fetchColumn() + me
 
     <link
         rel="stylesheet"
-        href="../assets/css/admin.css?v=18">
+        href="../assets/css/admin.css?v=21">
 
     <link
         rel="stylesheet"
-        href="../assets/css/settings.css?v=45">
+        href="../assets/css/settings.css?v=46">
 
     <link
         rel="stylesheet"

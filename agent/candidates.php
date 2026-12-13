@@ -97,7 +97,7 @@ if ($scope !== null) { // the ones suggested for the agent's own department firs
     <?php if (!$interns): ?>
         <section class="admin-panel"><p class="panel-subtitle">No interns waiting for a department. You’re notified when an intern’s evaluation is published.</p></section>
     <?php endif; ?>
-    <?php $departmentList = mentora_departments($pdo); ?>
+    <?php $departmentList = mentora_departments_with_room($pdo, 'internship'); // departments full for interns can't be picked ?>
     <?php foreach ($interns as $intern) { mentora_render_placement_card($intern, $departmentList, $scope); } ?>
 <?php else: ?>
     <?php if (!$rows): ?>
@@ -105,5 +105,6 @@ if ($scope !== null) { // the ones suggested for the agent's own department firs
     <?php endif; ?>
     <?php foreach ($rows as $row) { mentora_render_screening_card($row, 'agent', []); } ?>
 <?php endif; ?>
-<?php mentora_render_skill_gaps($scope !== null ? array_intersect_key($gaps, [$scope => true]) : $gaps, $scope !== null ? 'Your department’s skill gaps' : 'Department skill gaps'); ?>
+<?php // An agent sees only their own department's status (one department each); HR and agents without one see all.
+mentora_render_skill_gaps($scope !== null ? array_intersect_key($gaps, [$scope => true]) : $gaps, $scope !== null ? 'Your department’s VA skills' : 'Department skill gaps', mentora_department_open_tasks($pdo)); ?>
 <?php require __DIR__ . '/../includes/admin_footer.php'; ?>

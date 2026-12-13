@@ -28,6 +28,11 @@ config/config.local.php
 # FTP login for tools/deploy.php (uploads changed files to the live site)
 config/deploy.local.php
 
+# Source files imported by hand (staff EOD workbooks, student tracker with real emails, training guides):
+# private data, never uploaded to the live site
+eod_excel/
+module_VA/
+
 # Server logs (mail delivery log written by includes/mailer.php)
 logs/*
 !logs/.htaccess

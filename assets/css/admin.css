@@ -1916,6 +1916,132 @@ a.person-link:hover {
     margin-top: 6px;
 }
 
+/* Mentora Brain (admin/brain.php): fields hidden for the picked kind of question. */
+[data-brain-for][hidden],
+.brain-combo-source[hidden] {
+    display: none !important;
+}
+
+/* Its Question and Applicant fields open a dropdown like the employee form's (applicant.css .combo). */
+.brain-combo {
+    position: relative;
+}
+
+.brain-combo input {
+    cursor: pointer;
+    padding-right: 44px;
+    width: 100%;
+}
+
+.brain-combo-toggle {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    color: #6e6e73;
+    cursor: pointer;
+    display: flex;
+    height: 32px;
+    justify-content: center;
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 32px;
+}
+
+.brain-combo-toggle:hover {
+    background: color-mix(in srgb, var(--mentora-teal, #0b625d) 10%, transparent);
+    color: var(--mentora-teal, #0b625d);
+}
+
+.brain-combo-toggle svg {
+    transition: transform 160ms ease;
+}
+
+.brain-combo.is-open .brain-combo-toggle svg {
+    transform: rotate(180deg);
+}
+
+.brain-combo-list {
+    background: #fff;
+    border: 1px solid rgba(60, 60, 67, 0.16);
+    border-radius: 12px;
+    box-shadow: 0 16px 40px rgba(20, 67, 65, 0.18);
+    left: 0;
+    list-style: none;
+    margin: 0;
+    max-height: 300px;
+    overflow-y: auto;
+    padding: 6px;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 40;
+}
+
+.brain-combo-list[hidden] {
+    display: none;
+}
+
+.brain-combo-group {
+    color: #6e6e73;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    padding: 10px 12px 4px;
+    text-transform: uppercase;
+}
+
+.brain-combo-option {
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1.35;
+    padding: 9px 12px;
+}
+
+.brain-combo-option:hover,
+.brain-combo-option.is-active {
+    background: color-mix(in srgb, var(--mentora-teal, #0b625d) 10%, transparent);
+}
+
+.brain-combo-option[aria-selected="true"] {
+    color: var(--mentora-teal, #0b625d);
+    font-weight: 700;
+}
+
+.brain-combo-empty {
+    color: #6e6e73;
+    font-size: 12px;
+    padding: 9px 12px;
+}
+
+body.workspace-dark-mode .brain-combo-list {
+    background: #253837;
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+    color: #e4f1ef;
+}
+
+body.workspace-dark-mode .brain-combo-option:hover,
+body.workspace-dark-mode .brain-combo-option.is-active {
+    background: rgba(143, 239, 218, 0.1);
+}
+
+body.workspace-dark-mode .brain-combo-option[aria-selected="true"] {
+    color: var(--mentora-mint, #8fefda);
+}
+
+body.workspace-dark-mode :is(.brain-combo-toggle, .brain-combo-empty, .brain-combo-group) {
+    color: #b5ccc9;
+}
+
+body.workspace-dark-mode .brain-combo-toggle:hover {
+    background: rgba(143, 239, 218, 0.1);
+    color: var(--mentora-mint, #8fefda);
+}
+
 .assessment-details summary {
     color: var(--mentora-teal);
     cursor: pointer;

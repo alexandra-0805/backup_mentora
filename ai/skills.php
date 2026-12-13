@@ -9,7 +9,8 @@
  *   Lacking skills   required skills fewer than MENTORA_SKILL_TARGET people in the team have
  *
  * An applicant who has a department's lacking skills is the "suitable" candidate HR and that
- * department are notified about (ai/resume_review.php).
+ * department are notified about (ai/resume_review.php). Each department's Good / Warning status, and the
+ * notification when it changes, is in includes/department_health.php.
  */
 
 declare(strict_types=1);
@@ -141,7 +142,8 @@ function mentora_skill_intersect(array $a, array $b): array
 
 /**
  * Each department with its required skills, how many of its active people have each, and the
- * lacking ones: [id => ['id', 'name', 'required' => [...], 'coverage' => [skill => n], 'lacking' => [...], 'people' => n]].
+ * lacking ones: [id => ['id', 'name', 'required' => [...], 'coverage' => [skill => n], 'lacking' => [...], 'people' => n,
+ * 'employees' => n, 'interns' => n, 'min_people' => n|null, 'max_employees' => n|null, 'max_interns' => n|null]].
  */
 function mentora_department_skill_map(PDO $pdo, bool $fresh = false): array
 {
@@ -151,7 +153,7 @@ function mentora_department_skill_map(PDO $pdo, bool $fresh = false): array
     }
     $vocabulary = mentora_skill_vocabulary($pdo);
     $map = [];
-    foreach ($pdo->query('SELECT id, name, required_skills FROM departments ORDER BY name')->fetchAll() as $department) {
+    foreach ($pdo->query('SELECT id, name, required_skills, min_people, max_employees, max_interns FROM departments ORDER BY name')->fetchAll() as $department) {
         $required = array_values(array_unique(array_map(
             static fn(string $skill): string => mentora_canonical_skill($skill, $vocabulary),
             mentora_parse_skill_list($department['required_skills'])
@@ -163,14 +165,21 @@ function mentora_department_skill_map(PDO $pdo, bool $fresh = false): array
             'coverage' => array_fill_keys($required, 0),
             'lacking' => [],
             'people' => 0,
+            'employees' => 0, // Employee VAs
+            'interns' => 0,
+            // Team size limits set by HR (null: the defaults, includes/department_health.php)
+            'min_people' => $department['min_people'] !== null ? (int) $department['min_people'] : null,
+            'max_employees' => $department['max_employees'] !== null ? (int) $department['max_employees'] : null,
+            'max_interns' => $department['max_interns'] !== null ? (int) $department['max_interns'] : null,
         ];
     }
 
     // What each active intern / employee in a department can do: their application plus their latest AI review.
     // Applicants HR accepted for a department count there too, before their Department step
     // sets users.department_id: their record is applications.planned_department_id until then.
+    // Each person counts in one department only: the one they're in, or else the one they're joining.
     $members = $pdo->query(
-        "SELECT COALESCE(u.department_id, a.planned_department_id) AS department_id,
+        "SELECT COALESCE(u.department_id, a.planned_department_id) AS department_id, u.pathway,
                 CONCAT_WS(' ', a.skills, a.desired_role, a.course, a.interest) AS profile,
                 (SELECT r.skills FROM ai_reviews r WHERE r.user_id = u.id ORDER BY r.id DESC LIMIT 1) AS reviewed_skills
          FROM users u
@@ -184,6 +193,7 @@ function mentora_department_skill_map(PDO $pdo, bool $fresh = false): array
             continue;
         }
         $map[$departmentId]['people']++;
+        $map[$departmentId][$member['pathway'] === 'internship' ? 'interns' : 'employees']++;
         $skills = array_unique(array_merge(
             mentora_detect_skills((string) $member['profile'], $vocabulary),
             array_filter(mentora_ai_decode($member['reviewed_skills']), 'is_string')

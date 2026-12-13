@@ -3,8 +3,9 @@
 This folder holds Mentora's automated tests. End-to-end (e2e) tests open Mentora in a real browser and use
 it the way a person would. They use a tool called Playwright.
 
-**Status:** 70 tests: 20 for signing in, 34 for the API, 7 for the Mentora Brain page (`specs/admin/brain.spec.js`)
-and 9 for the home page chatbot (`specs/home/chat.spec.js`).
+**Status:** 77 tests: 20 for signing in, 34 for the API, 10 for the Mentora Brain page (`specs/admin/brain.spec.js`),
+4 for the departments' status (VA skills, team size, full departments) (`specs/admin/department_health.spec.js`) and 9 for the home page chatbot
+(`specs/home/chat.spec.js`).
 
 **Mentora Brain shell:** `ai_shell/` holds 39 separate tests for the AI shell (`ai/shell.php`), one folder per
 stage. They run without a browser or database: `E:\xampp_db\php\php.exe tests\ai_shell\validate.php`.
@@ -28,9 +29,13 @@ tests/
         ├── auth/
         │   └── signin.spec.js the 20 sign-in tests
         ├── api/
-        │   └── api.spec.js    the 31 API tests
+        │   └── api.spec.js    the 34 API tests
+        ├── admin/
+        │   ├── brain.spec.js             the 10 Mentora Brain page tests
+        │   └── department_health.spec.js the 4 department status tests
+        ├── home/
+        │   └── chat.spec.js   the 9 home page chatbot tests
         ├── account/           empty
-        ├── admin/             empty
         ├── agent/             empty
         └── applicant/         empty
 ```

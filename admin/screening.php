@@ -15,6 +15,7 @@ require_once __DIR__ . '/../includes/screening.php';
 require_once __DIR__ . '/../includes/hiring_progress.php';
 require_once __DIR__ . '/../includes/intern_placement.php';
 require_once __DIR__ . '/../includes/archive.php';
+require_once __DIR__ . '/../includes/sample_applicants.php';
 
 // Interns to place: interns whose evaluation is published, waiting for HR or an agent to assign their department.
 if (mentora_is_post() && ($_POST['action'] ?? '') === 'place_intern') {
@@ -50,6 +51,7 @@ if (mentora_is_post()) {
         mentora_redirect($back);
     }
     $name = trim($person['first_name'] . ' ' . $person['last_name']);
+    $isSample = mentora_is_sample_email((string) $person['email']);
 
     if ($action === 'rerun') {
         $review = mentora_ai_review_application($pdo, $userId);
@@ -65,14 +67,16 @@ if (mentora_is_post()) {
         }
         $departmentId = (int) ($_POST['department_id'] ?? 0);
         $department = array_values(array_filter(mentora_departments($pdo), static fn($d) => (int) $d['id'] === $departmentId))[0] ?? null;
-        if (!$department) {
-            mentora_flash('Please choose a department.', 'error');
+        $full = $department ? mentora_department_full_error($pdo, $departmentId, $userId) : null; // includes/department_health.php
+        if (!$department || $full !== null) {
+            mentora_flash($full ?? 'Please choose a department.', 'error');
             mentora_redirect($back . '#r' . $userId);
         }
         $pdo->beginTransaction();
         $pdo->prepare("UPDATE applications SET status = 'approved', reviewed_at = NOW(), planned_department_id = ? WHERE id = ?")->execute([$departmentId, $application['id']]);
         mentora_notify($pdo, $userId, 'Application accepted', 'Welcome aboard! Your evaluation is next.', 'applicant/employee/evaluation.php');
-        foreach (mentora_department_agents($pdo, $departmentId) as $agentId) {
+        // A sample applicant (includes/sample_applicants.php) is only practice: the agent isn't told.
+        foreach ($isSample ? [] : mentora_department_agents($pdo, $departmentId) as $agentId) {
             mentora_notify($pdo, $agentId, 'Accepted: ' . $name, 'HR accepted ' . $name . ' for ' . $department['name'] . '. Their evaluation is next.', 'agent/evaluation_list.php?intern=' . $userId . '#create');
         }
         $pdo->commit();
@@ -93,12 +97,13 @@ if (mentora_is_post()) {
     if ($action === 'assign' && $application['status'] === 'approved' && empty($person['department_id'])) {
         $departmentId = (int) ($_POST['department_id'] ?? 0);
         $department = array_values(array_filter(mentora_departments($pdo), static fn($d) => (int) $d['id'] === $departmentId))[0] ?? null;
-        $error = mentora_step_blocked($pdo, $userId, 'employee_va', 'Department') ?? ($department ? null : 'Please choose a department.');
+        $error = mentora_step_blocked($pdo, $userId, 'employee_va', 'Department')
+            ?? ($department ? mentora_department_full_error($pdo, $departmentId, $userId) : 'Please choose a department.');
         if ($error === null) {
             $pdo->beginTransaction();
             $pdo->prepare('UPDATE users SET department_id = ? WHERE id = ?')->execute([$departmentId, $userId]);
             mentora_notify($pdo, $userId, 'You’re assigned to ' . $department['name'], 'You finished every step. Open your department page to see your team.', 'applicant/employee/department.php');
-            foreach (mentora_department_agents($pdo, $departmentId) as $agentId) {
+            foreach ($isSample ? [] : mentora_department_agents($pdo, $departmentId) as $agentId) {
                 mentora_notify($pdo, $agentId, 'New team member: ' . $name, $name . ' joined ' . $department['name'] . '.', 'agent/candidates.php?view=accepted#r' . $userId);
             }
             $pdo->commit();
@@ -146,7 +151,9 @@ $counts = mentora_screening_counts($pdo);
 $interns = mentora_interns_to_place($pdo);
 $rows = $view === 'interns' ? [] : mentora_screening_rows($pdo, $view);
 $unscreened = mentora_unscreened_employees($pdo);
-$departments = mentora_departments($pdo);
+// Full departments can't be picked: full for VA employees (screening cards) or for interns (placement cards).
+$departments = mentora_departments_with_room($pdo, 'employee_va');
+$internDepartments = mentora_departments_with_room($pdo, 'internship');
 $gaps = mentora_department_skill_map($pdo);
 $lackingTotal = array_sum(array_map(static fn($d) => count($d['lacking']), $gaps));
 ?>
@@ -193,7 +200,7 @@ $lackingTotal = array_sum(array_map(static fn($d) => count($d['lacking']), $gaps
     <?php if (!$interns): ?>
         <section class="admin-panel"><p class="panel-subtitle">No interns waiting for a department. You’re notified when an intern’s evaluation is published.</p></section>
     <?php endif; ?>
-    <?php foreach ($interns as $intern) { mentora_render_placement_card($intern, $departments, null, '../agent/'); } ?>
+    <?php foreach ($interns as $intern) { mentora_render_placement_card($intern, $internDepartments, null, '../agent/'); } ?>
 <?php else: ?>
     <p class="panel-subtitle"><?= mentora_h(MENTORA_SCREENING_VIEWS[$view][1]) ?>.</p>
     <?php if (!$rows): ?>
@@ -205,5 +212,5 @@ $lackingTotal = array_sum(array_map(static fn($d) => count($d['lacking']), $gaps
         mentora_render_screening_card($row, 'admin', $departments, $steps);
     } ?>
 <?php endif; ?>
-<?php mentora_render_skill_gaps($gaps); ?>
+<?php mentora_render_skill_gaps($gaps, 'Department skill gaps', mentora_department_open_tasks($pdo)); ?>
 <?php require __DIR__ . '/../includes/admin_footer.php'; ?>

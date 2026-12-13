@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/workflow.php';
 require_once __DIR__ . '/../ai/bootstrap.php';
+require_once __DIR__ . '/department_health.php'; // the Status column of the skill gaps table
 
 /** view => [tab label, description] */
 const MENTORA_SCREENING_VIEWS = [
@@ -198,9 +199,8 @@ function mentora_render_screening_card(array $row, string $mode, array $departme
                         <?= $hidden ?><input type="hidden" name="action" value="accept">
                         <select name="department_id" aria-label="Department for <?= mentora_h($row['name']) ?>" required>
                             <option value="">Department they will join…</option>
-                            <?php foreach ($departments as $department): ?>
-                                <option value="<?= (int) $department['id'] ?>"<?= (int) $department['id'] === (int) $row['department_id'] ? ' selected' : '' ?>><?= mentora_h($department['name']) ?></option>
-                            <?php endforeach; ?>
+                            <?php // Full departments are listed but can't be picked; the best fit is preselected when it has room. ?>
+                            <?= mentora_department_options($departments, (int) $row['department_id']) ?>
                         </select>
                         <button class="admin-btn primary" type="submit" data-confirm-title="Accept <?= mentora_h($row['name']) ?>?" data-confirm="They’re told their evaluation is next. They join the chosen department after the evaluation, offer and training." data-confirm-action="Accept">Accept</button>
                     </form>
@@ -216,9 +216,8 @@ function mentora_render_screening_card(array $row, string $mode, array $departme
                             <?= $hidden ?><input type="hidden" name="action" value="assign">
                             <select name="department_id" aria-label="Department for <?= mentora_h($row['name']) ?>" required>
                                 <option value="">Assign to department…</option>
-                                <?php foreach ($departments as $department): ?>
-                                    <option value="<?= (int) $department['id'] ?>"<?= (int) $department['id'] === (int) $row['planned_department_id'] ? ' selected' : '' ?>><?= mentora_h($department['name']) ?></option>
-                                <?php endforeach; ?>
+                                <?php // They already count in the department HR accepted them for, so it stays open to them even when full. ?>
+                                <?= mentora_department_options($departments, (int) $row['planned_department_id'], (int) $row['planned_department_id'] ?: null) ?>
                             </select>
                             <button class="admin-btn primary" type="submit">Assign department</button>
                         </form>
@@ -242,27 +241,29 @@ function mentora_render_screening_card(array $row, string $mode, array $departme
     <?php
 }
 
-/** Departments with their required and lacking skills (from mentora_department_skill_map()). */
-function mentora_render_skill_gaps(array $map, string $title = 'Department skill gaps'): void
+/** Departments with their VA-skills status and required and lacking skills (from mentora_department_skill_map()). */
+function mentora_render_skill_gaps(array $map, string $title = 'Department skill gaps', array $openTasks = []): void
 {
     ?>
-    <section class="admin-panel data-panel skill-gap-panel">
+    <section class="admin-panel data-panel skill-gap-panel" id="department-health">
         <h2><?= mentora_h($title) ?></h2>
-        <p class="panel-subtitle">A skill is lacking when fewer than <?= MENTORA_SKILL_TARGET ?> people in the team have it. HR sets each department’s required skills in Departments.</p>
+        <p class="panel-subtitle">A skill is lacking when fewer than <?= MENTORA_SKILL_TARGET ?> people in the team have it. Team size is “Too low” below the department’s minimum and “Overloaded” above its maximum. HR sets both in Departments. HR and the department’s agent are notified when the status changes.</p>
         <table class="admin-table">
-            <thead><tr><th>Department</th><th>People</th><th>Lacking skills</th><th>Covered</th></tr></thead>
+            <thead><tr><th>Department</th><th>Status</th><th>People</th><th>Lacking skills</th><th>Covered</th></tr></thead>
             <tbody>
-            <?php foreach ($map as $department): $covered = array_values(array_diff($department['required'], $department['lacking'])); ?>
+            <?php foreach ($map as $department): $covered = array_values(array_diff($department['required'], $department['lacking']));
+                $health = mentora_department_health($department, $openTasks[$department['id']] ?? 0); ?>
                 <tr>
                     <td><?= mentora_h($department['name']) ?></td>
-                    <td><?= (int) $department['people'] ?></td>
+                    <td><span class="badge <?= $health['badge'] ?>"><?= $health['label'] ?></span><br><small><?= mentora_h($health['reason']) ?></small></td>
+                    <td><?= (int) $department['people'] ?> <span class="badge <?= $health['staffing_badge'] ?>"><?= $health['staffing_label'] ?></span><br><small><?= mentora_h($health['team']) ?> · limit <?= $health['limits'] ?></small></td>
                     <td><?= $department['required']
                         ? mentora_skill_chips($department['lacking'], $department['lacking'], 'No gaps')
                         : '<small class="panel-subtitle">No required skills set</small>' ?></td>
                     <td><?= mentora_skill_chips($covered, [], '—') ?></td>
                 </tr>
             <?php endforeach; ?>
-            <?php if (!$map): ?><tr><td colspan="4" class="table-note">No departments yet.</td></tr><?php endif; ?>
+            <?php if (!$map): ?><tr><td colspan="5" class="table-note">No departments yet.</td></tr><?php endif; ?>
             </tbody>
         </table>
     </section>

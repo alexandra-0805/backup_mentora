@@ -3,7 +3,7 @@
 // VAs; ?scope=mine: your team, the interns and employees you supervise or who are in your department
 // (mentora_agent_team_sql() in includes/workflow.php); HR admins get every team there instead.
 // Assigned team also has "Add to team": agents add interns / employees ready for their team step to their own
-// department, HR to any department (mentora_add_to_team()).
+// department, HR to any department (mentora_add_to_team()). A full department takes no one new.
 declare(strict_types=1);
 require_once __DIR__ . '/../config/db.php'; // $pdo (workflow.php loads it too; listed here so the editor sees it)
 require_once __DIR__ . '/../includes/workflow.php';
@@ -44,6 +44,13 @@ $count = static fn(string $status): int => count(array_filter($interns, static f
 // Add to team (Assigned team tab): the agent's own department, or every department for HR.
 $myDepartmentId = $isAdmin ? null : mentora_agent_department($pdo, $meId);
 $teamCandidates = $mine && ($isAdmin || $myDepartmentId !== null) ? mentora_team_candidates($pdo, $myDepartmentId) : [];
+// A department full for interns takes no new intern, and full for VA employees no new employee
+// (includes/department_health.php, loaded by agent_layout.php), except people HR already accepted for it: they count there already.
+$rooms = $teamCandidates ? array_column(mentora_departments_with_room($pdo), null, 'id') : [];
+$myRoom = $myDepartmentId !== null ? ($rooms[$myDepartmentId] ?? null) : null;
+$myFullFor = static fn(string $pathway): bool => !empty($myRoom['full_' . mentora_team_kind($pathway)]);
+$myDepartmentFull = $myFullFor('internship') || $myFullFor('employee_va');
+$canJoinMine = static fn(array $c): bool => !$myFullFor($c['pathway']) || (int) $c['planned_department_id'] === (int) $myDepartmentId;
 ?>
 <div class="admin-heading">
     <div>
@@ -85,6 +92,13 @@ $teamCandidates = $mine && ($isAdmin || $myDepartmentId !== null) ? mentora_team
         <p class="panel-subtitle"><?= $isAdmin
             ? 'Interns and employees who reached their team step and have no department yet.'
             : 'Add interns and employees who reached their team step to ' . mentora_h($agentDepartment) . '. Interns you add get you as their supervising agent.' ?></p>
+        <?php if ($myDepartmentFull):
+            $fullKinds = array_filter([
+                $myFullFor('internship') ? 'interns (' . (int) $myRoom['interns'] . ' of ' . (int) $myRoom['max_interns'] . ')' : null,
+                $myFullFor('employee_va') ? 'VA employees (' . (int) $myRoom['employees'] . ' of ' . (int) $myRoom['max_employees'] . ')' : null,
+            ]); ?>
+            <p class="notice" id="team-full"><?= mentora_h($agentDepartment) ?> is full for <?= implode(' and ', $fullKinds) ?>, so you can only add those HR already accepted for it. Ask HR to raise its limit in Departments to add others.</p>
+        <?php endif; ?>
         <form method="post" class="form-grid">
             <?= mentora_csrf_field() ?><input type="hidden" name="action" value="add_to_team">
             <div class="field">
@@ -95,8 +109,9 @@ $teamCandidates = $mine && ($isAdmin || $myDepartmentId !== null) ? mentora_team
                         if (!$members) { continue; } ?>
                     <optgroup label="<?= $group ?>">
                         <?php foreach ($members as $candidate): ?>
-                        <option value="<?= (int) $candidate['id'] ?>"><?= mentora_h($candidate['name'] . ' · ' . $candidate['user_code']
-                            . ($candidate['planned_department_name'] !== null ? ' · accepted for ' . $candidate['planned_department_name'] : '')) ?></option>
+                        <option value="<?= (int) $candidate['id'] ?>"<?= $canJoinMine($candidate) ? '' : ' disabled' ?>><?= mentora_h($candidate['name'] . ' · ' . $candidate['user_code']
+                            . ($candidate['planned_department_name'] !== null ? ' · accepted for ' . $candidate['planned_department_name'] : '')
+                            . ($canJoinMine($candidate) ? '' : ' · department full for ' . ($candidate['pathway'] === 'internship' ? 'interns' : 'employees'))) ?></option>
                         <?php endforeach; ?>
                     </optgroup>
                     <?php endforeach; ?></select>
@@ -105,9 +120,8 @@ $teamCandidates = $mine && ($isAdmin || $myDepartmentId !== null) ? mentora_team
             <div class="field">
                 <label for="team-department">Department *</label><select id="team-department" name="department_id" required>
                     <option value="">Choose a department</option>
-                    <?php foreach (mentora_departments($pdo) as $department): ?>
-                    <option value="<?= (int) $department['id'] ?>"><?= mentora_h($department['name']) ?></option>
-                    <?php endforeach; ?></select>
+                    <?php // Full ones are marked; adding someone new to one is refused (HR can still add people accepted for it). ?>
+                    <?= mentora_department_options(array_values($rooms), null, null, false) ?></select>
             </div>
             <?php else: ?><input type="hidden" name="department_id" value="<?= (int) $myDepartmentId ?>"><?php endif; ?>
             <div class="field full form-actions">

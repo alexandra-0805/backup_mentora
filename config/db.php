@@ -643,6 +643,24 @@ try {
             $setSkills->execute([$skills, $departmentName]);
         }
     }
+    // The department's last VA-skills status ("good", "warning: SEO, Git" ...), so HR and its agent are notified
+    // only when it changes (includes/department_health.php). NULL until it's first checked.
+    if (!in_array('health_status', $departmentColumns, true)) {
+        $pdo->exec('ALTER TABLE departments ADD COLUMN health_status VARCHAR(600) NULL AFTER required_skills');
+    }
+    // Team size limits, set by HR in admin/department.php. NULL: the defaults in includes/department_health.php
+    // (minimum 2 people; at most 10 VA employees and 10 interns, so 20 in all). Below the minimum is "too low",
+    // more VA employees or interns than their maximum is "overloaded".
+    if (!in_array('min_people', $departmentColumns, true)) {
+        $pdo->exec('ALTER TABLE departments ADD COLUMN min_people SMALLINT UNSIGNED NULL AFTER required_skills');
+    }
+    if (!in_array('max_employees', $departmentColumns, true)) {
+        $pdo->exec('ALTER TABLE departments ADD COLUMN max_employees SMALLINT UNSIGNED NULL AFTER min_people, ADD COLUMN max_interns SMALLINT UNSIGNED NULL AFTER max_employees');
+    }
+    // The single maximum for everyone together is replaced by the two above; departments go back to the defaults.
+    if (in_array('max_people', $departmentColumns, true)) {
+        $pdo->exec('ALTER TABLE departments DROP COLUMN max_people');
+    }
     // Employee VA form: fill in the form or upload a resume; education and experience feed the AI review.
     $applicationColumns = $pdo->query('SHOW COLUMNS FROM applications')->fetchAll(PDO::FETCH_COLUMN);
     if (!in_array('submission_mode', $applicationColumns, true)) {
@@ -999,6 +1017,60 @@ try {
             }
         } catch (Throwable $exception) {
             error_log("Mentora schema: couldn't remove link_bank: " . $exception->getMessage());
+        }
+    })($pdo);
+
+    // ---------- One-time data changes, each recorded by name in schema_changes so it never runs twice ----------
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS schema_changes (
+            name VARCHAR(64) NOT NULL PRIMARY KEY,
+            done_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    (static function (PDO $pdo): void {
+        $done = $pdo->query('SELECT name FROM schema_changes')->fetchAll(PDO::FETCH_COLUMN);
+
+        // The LinkedIn Profile Optimization module (linkedin_profile) was added to both pathways. People who had
+        // already finished every module before it keep their training finished: it's marked done for them (quiz
+        // score NULL, like a module an agent ticked), dated with their last module. The lists are the modules as
+        // they were before; everyone else takes the new module.
+        if (!in_array('linkedin_module_kept_finished', $done, true)) {
+            $before = [
+                'internship' => ['welcome', 'remote_work', 'account_optimization', 'workspace_files', 'client_basics', 'data_privacy', 'support_simulation'],
+                'employee_va' => ['policies', 'account_optimization', 'va_workflow', 'client_standards', 'security', 'handoff'],
+            ];
+            try {
+                $pdo->beginTransaction();
+                foreach ($before as $pathway => $keys) {
+                    $marks = implode(', ', array_fill(0, count($keys), '?'));
+                    $finished = $pdo->prepare("SELECT p.user_id, MAX(p.completed_at) AS last_at
+                        FROM training_progress p JOIN users u ON u.id = p.user_id
+                        WHERE u.pathway = ? AND p.module_key IN ($marks)
+                          AND NOT EXISTS (SELECT 1 FROM training_progress l WHERE l.user_id = p.user_id AND l.module_key = 'linkedin_profile')
+                        GROUP BY p.user_id HAVING COUNT(*) = ?");
+                    $finished->execute([$pathway, ...$keys, count($keys)]);
+                    $add = $pdo->prepare("INSERT INTO training_progress (user_id, module_key, quiz_score, completed_at) VALUES (?, 'linkedin_profile', NULL, ?)");
+                    // Their training record counts the new list (the same as mentora_sync_training()).
+                    $now = [...$keys, 'linkedin_profile'];
+                    $record = $pdo->prepare('UPDATE training_records SET
+                            modules_completed = (SELECT COUNT(*) FROM training_progress p WHERE p.user_id = training_records.user_id
+                                AND p.module_key IN (' . implode(', ', array_fill(0, count($now), '?')) . ')),
+                            modules_total = ?,
+                            status = IF(status = \'on_hold\', status, \'completed\')
+                        WHERE user_id = ?');
+                    foreach ($finished->fetchAll() as $person) {
+                        $add->execute([(int) $person['user_id'], $person['last_at']]);
+                        $record->execute([...$now, count($now), (int) $person['user_id']]);
+                    }
+                }
+                $pdo->prepare('INSERT INTO schema_changes (name) VALUES (?)')->execute(['linkedin_module_kept_finished']);
+                $pdo->commit();
+            } catch (Throwable $exception) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                error_log("Mentora schema: couldn't keep finished training finished after adding linkedin_profile: " . $exception->getMessage());
+            }
         }
     })($pdo);
 

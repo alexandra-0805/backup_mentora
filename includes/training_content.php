@@ -92,6 +92,116 @@ function mentora_module_content(string $key): ?array
                 ],
             ],
         ],
+        // From module_VA/LinkedIn Profile Optimization Guide.docx (Basic LinkedIn Profile Optimization Guide).
+        'linkedin_profile' => [
+            'summary' => 'Turn your LinkedIn profile into a page that wins clients: a professional photo and banner, a clear headline and About section, proof of your work, and a growing network.',
+            'objectives' => [
+                'Set up a professional photo, banner, headline and About section',
+                'Show results in Experience, Skills, Featured and Education & Certifications',
+                'Claim a clean custom URL and stay visible by engaging consistently',
+                'Grow your network with people who matter to your work',
+            ],
+            'lessons' => [
+                ['Photo and banner', 'Your photo and banner are the first things people see, so they decide whether a client keeps reading.', [
+                    'Profile photo: use a clear, professional headshot where your face is easy to see.',
+                    'Avoid distracting backgrounds: plain, well-lit and uncluttered works best.',
+                    'Banner image: add a custom banner that reflects your brand or industry instead of the default grey one.',
+                    'Banner ideas: a clean background with your tagline, or an image related to your work (an office, a cityscape, the tools of your trade).',
+                ], 'Use the same professional photo on LinkedIn, Mentora and your work accounts, so clients recognize you everywhere.'],
+                ['Headline and About section', 'Your headline and About section tell people who you are and why they should work with you.', [
+                    'Headline: go beyond your job title. Highlight who you help and how.',
+                    'Example headline: “Helping startups scale through strategic marketing | Digital Marketer | Content Strategist”.',
+                    'About: write in the first person, and keep it human and conversational.',
+                    'Cover who you are, what you do, who you help and what makes you different.',
+                    'End with a soft call to action, e.g. “Let’s connect!” or “Reach out if you’re hiring.”',
+                ], 'For a VA, a headline like “Virtual Assistant | Helping busy founders with inbox, calendar and admin support” says more than “Virtual Assistant” alone.'],
+                ['Experience, skills and proof of your work', 'These sections show what you can do, with evidence.', [
+                    'Experience: use bullet points so it’s easy to scan.',
+                    'Focus on achievements and results, not just responsibilities, e.g. “Cut inbox response time to under 4 hours” rather than “Managed emails”.',
+                    'Skills: add relevant, industry-specific skills. Endorse your connections; many will endorse you back.',
+                    'Featured: showcase portfolio pieces, links to articles, your resume, your website, and testimonials or case studies.',
+                    'Education & Certifications: include your academic background and relevant courses or training, plus certifications from recognized platforms (e.g. Coursera, HubSpot, Google).',
+                ], 'Add your Mentora training certificate to Education & Certifications once your agent uploads it.'],
+                ['Custom URL, connections and engagement', 'A finished profile still needs people to find it and see you active.', [
+                    'Custom URL: edit your LinkedIn URL to something clean, e.g. linkedin.com/in/yourname.',
+                    'Connections: aim for at least 200–500 connections to build visibility.',
+                    'Connect with people you’ve worked with, met at events, or admire in your industry.',
+                    'Engage consistently: post updates, articles or insights regularly.',
+                    'Comment on others’ posts with thoughtful input, and share wins, lessons learned or helpful resources.',
+                ], 'Put your custom URL in your email signature, your resume and your Mentora social profile.'],
+                ['Growing your LinkedIn network', 'Five ways to grow your network faster.', [
+                    'Import your email contacts: LinkedIn sends each contact you choose an invitation to connect, so pick the professional ones.',
+                    'Connect with LIONs (“LinkedIn Open Networkers”): professionals who accept invitations from people they don’t know yet.',
+                    'Add people who visit your profile: check “Who’s viewed your profile” and connect with recent visitors.',
+                    'Complete your profile and use keywords: fill every section (summary, skills, work history, recommendations, education), and use the search terms people would look for, relevant to you, not random.',
+                    'Share your profile URL in the right Facebook groups: some professional groups (e.g. Traffic and Copy) hold roll call posts where members post their LinkedIn profiles to connect.',
+                ], 'Quality beats quantity: connections with clients, VAs and people in your clients’ industries are worth more than random ones.'],
+            ],
+            'practice' => [
+                'Upload a professional headshot and a custom banner',
+                'Rewrite your headline to say who you help and how',
+                'Write an About section that ends with a soft call to action',
+                'Set your custom URL to linkedin.com/in/yourname',
+                'Add your LinkedIn URL to your Mentora social profile',
+            ],
+            'quiz' => [
+                [
+                    'Which LinkedIn headline follows the guide best?',
+                    [
+                        'Virtual Assistant',
+                        'Looking for work',
+                        'Helping busy founders save time | Virtual Assistant | Inbox & Calendar Support',
+                        'Hardworking person'
+                    ],
+                    2,
+                    'A strong headline goes beyond the job title and says who you help and how.'
+                ],
+                [
+                    'How should you write your About section?',
+                    [
+                        'In the first person, human and conversational, ending with a soft call to action',
+                        'In the third person, as formal as possible',
+                        'As a list of every job you’ve had',
+                        'Leave it empty; clients only read the headline'
+                    ],
+                    0,
+                    'First person and conversational, covering who you are, what you do, who you help and what makes you different, then a soft CTA.'
+                ],
+                [
+                    'What should your Experience section focus on?',
+                    [
+                        'Long paragraphs about each company',
+                        'Responsibilities only',
+                        'Your salary at each job',
+                        'Achievements and results, in scannable bullet points'
+                    ],
+                    3,
+                    'Results show clients what you can do for them; bullet points make it easy to scan.'
+                ],
+                [
+                    'Which is a clean custom LinkedIn URL?',
+                    [
+                        'linkedin.com/in/juan-dela-cruz-8f3a91b2',
+                        'linkedin.com/in/juandelacruz',
+                        'linkedin.com/in/user12345',
+                        'Any URL; it doesn’t matter'
+                    ],
+                    1,
+                    'A clean URL like linkedin.com/in/yourname is easy to share and remember.'
+                ],
+                [
+                    'What does LION stand for?',
+                    [
+                        'LinkedIn Online Network',
+                        'Leading International Office Network',
+                        'LinkedIn Open Networker',
+                        'Local Industry Owners Network'
+                    ],
+                    2,
+                    'LIONs are LinkedIn Open Networkers: they accept invitations from people they don’t know.'
+                ],
+            ],
+        ],
 
         // ---------------- Internship pathway ----------------
         'welcome' => [

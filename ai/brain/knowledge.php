@@ -172,7 +172,7 @@ return [
         'training' => [
             'title' => 'Training',
             'ask' => 'What training will I get?',
-            'answer' => "Training happens in your workspace as a set of guided modules, and your progress and hours are tracked.\n\nEmployee VA modules:\n1. Welcome & Company Policies\n2. Optimizing Your Accounts\n3. Executive VA Workflow\n4. Client Communication Standards\n5. Information Security & Privacy\n6. Operations Handoff Simulation\n\nIntern modules:\n1. Welcome to Mentora PH\n2. Remote Work Essentials\n3. Optimizing Your Accounts\n4. Google Workspace & File Standards\n5. Client Communication Basics\n6. Data Privacy Essentials\n7. Client Support Simulation",
+            'answer' => "Training happens in your workspace as a set of guided modules, and your progress and hours are tracked.\n\nEmployee VA modules:\n1. Welcome & Company Policies\n2. Optimizing Your Accounts\n3. LinkedIn Profile Optimization\n4. Executive VA Workflow\n5. Client Communication Standards\n6. Information Security & Privacy\n7. Operations Handoff Simulation\n\nIntern modules:\n1. Welcome to Mentora PH\n2. Remote Work Essentials\n3. Optimizing Your Accounts\n4. LinkedIn Profile Optimization\n5. Google Workspace & File Standards\n6. Client Communication Basics\n7. Data Privacy Essentials\n8. Client Support Simulation",
             'questions' => ['training', 'what training', 'modules', 'what will i learn', 'training modules', 'courses', 'lessons', 'is there training', 'is training free', 'how long is training', 'quiz', 'will you train me'],
         ],
         'screening' => [
